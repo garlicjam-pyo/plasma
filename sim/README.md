@@ -20,6 +20,7 @@ python sim/k_operating_point.py 20                 # 운전점(중앙 몫 x)에 
 python sim/feedback_demo.py                        # 바깥 루프 되먹임 예: 피드포워드 + 적분 보정, K̂ 오차 3경우 (조정절차 7절)
 python sim/app/server.py                           # 독립 제어 GUI (브라우저): 목표 (평균 밀도, 밀도비) → 입력 찾기, 세 입력을 직접 바꾸는 시뮬레이션 (sim/app/README.md)
 python sim/run_hybrid.py all                       # 전자기장 2D + 수송 반경 1D 자기일관 모델: 검산, 운전점, J_ctrl, 등평균 스캔, 지도, 타이밍 (sim/hybrid/README.md)
+python sim/run_closed_loop.py                       # 하이브리드 모델을 플랜트로 쓴 밀도 제어 폐루프 시뮬레이션 (docs/30)
 ```
 
 ## 로드맵
