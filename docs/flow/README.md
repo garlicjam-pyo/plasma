@@ -100,9 +100,9 @@ flowchart LR
 | 무엇 | 어디 |
 | --- | --- |
 | 챔버 모델 | `sim/hybrid/` (`coupled.py` 풀이, `control.py` 야코비안) |
-| 제어기 | `sim/hybrid/closed_loop.py` (`IDEAL` 설정, `controller_model`) |
+| 제어기 | `sim/hybrid/closed_loop.py` (`IDEAL`·`IDEAL47` 설정, `controller_model`) |
 | K̂ 표 | `sim/hybrid/ktable.py`, `figures/hybrid/lot43/ktable.csv` |
 | 로트 시나리오와 판정 | `sim/hybrid/lot.py`, `sim/run_lot43.py` |
 | 모델 원문 | `docs/16`, `docs/18`, `docs/25` |
-| 설계·검증 원문 (날짜순) | `docs/30_제어기_설계.md` – `docs/46_주제안대조_한영역유지.md` |
+| 설계·검증 원문 (날짜순) | `docs/30_제어기_설계.md` – `docs/47_발표전_정정_전력동기화.md` |
 | GUI | `sim/app/` (`docs/24_GUI_설치_접속_안내.md`) |
