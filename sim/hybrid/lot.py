@@ -164,6 +164,9 @@ def run_lot(plant, sc: Scenario, mode: str, K_table, sens: dict | None = None, P
         sol = solve_point(plant.with_op(P_tot=P0, k=k0, **seas))
         y_star = np.array([sol.metrics.n_bar, sol.metrics.rho])
     K0 = K_table.K(P0, k0)
+    if x_hat0 is None and sc.dist_scale == 0.0:
+        x_hat0 = 0.0          # 세정이 없었던 로트(첫 웨이퍼 외란 없음): 리셋 펄스가 오지 않는다
+    # 외란 크기 배율(dist_scale)이 1이 아니어도 리셋 펄스 피드포워드는 지난 세정에서 배운 기준 곡선(x0)을 그대로 쓴다
     ff_lot = make_ff(dist, sens, K0, use_T, use_R, x_hat0) if (use_T or use_R) else None
     P, k, lam = P0, k0, 1.0
     wafers, trace, ident_info = [], [], {}
