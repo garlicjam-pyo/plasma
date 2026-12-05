@@ -55,9 +55,18 @@ class LoopSettings:
     ident_settle: float = 1.5   # 계단 뒤 버리는 시간 [s] (5 τ_m: k 가 99 % 따라감)
     ident_z: float = 2.0        # 상한 배수 (한쪽 97.7 %)
     ident_range: tuple = (0.2, 10.0)   # λ̂ 허용 범위
+    ident_start: float = 0.0    # 식별을 시작하는 시각 [s]. 그 전에는 사전 이득(λ̂ = lam_hat0)으로 루프를 돌린다 (docs/43)
 
 
 DOC30 = LoopSettings(alpha_n=0.95, alpha_rho=0.66, ident=False)   # 문서 30 설계값 (문서 30–38 재현용)
+
+# 이상 진단 가정의 설계값 (팀 결정 2026-12-05, docs/43). 진단 팀이 두 영역 밀도를 왜곡 없이 준다고 본다.
+#   센서: 잡음 0, 평균 창 = 보고 주기 = 0.25 s (요구사항 R10)
+#   P_tot 채널 0.25 s (센서마다), k 채널 2 s (≥ 5 τ_m + T_meas = 1.75 s, 정합기가 자리 잡은 뒤 측정)
+#   시작 식별: 잡음이 없으므로 한 번 보고로 충분(N 1). 계단 δ 1 % 는 비관 이득 2.1 에서도 ρ 이동이 R1(±2 %) 안에 들게 고름
+# 문서 39–41 스크립트는 LoopSettings() 기본값(잡음 1 %, 1 s 센서)을 그대로 쓴다. 그 결과를 다시 만들 때는 기본값을 쓴다.
+#   식별 시작 4 s: 첫 웨이퍼 외란을 루프가 먼저 지운 뒤(k 갱신 두 번) 잰다. 루프를 멈춘 식별 동안 외란이 쌓이지 않게 한다
+IDEAL = LoopSettings(noise=0.0, T_meas=0.25, T_P=0.25, T_k=2.0, ident_n=1, ident_delta=0.01, ident_start=4.0)
 
 # 제어기 모델(K̂)의 보정층 (docs/41). 물리 기본 모델(κ × 1, 교재 유체 닫힘)은 그대로 두고, 제어기가 이득을 구할 때만
 # 실측(Kim 2013 직접 구동, Lee 2013)을 재현한 전자 열전도 배수를 쓴다. 장비나 COMSOL 로 옮길 때는 이 값만 다시 맞추거나
@@ -82,9 +91,10 @@ class Run:
     events: list = field(default_factory=list)      # (시각, 설명)
     lam_hat: list = field(default_factory=list)     # (시각, λ̂)
     ident: dict = field(default_factory=dict)       # 시작 식별 결과 (docs/39)
+    final: dict = field(default_factory=dict)       # 끝 상태 (P, k_set, λ̂, K): 다음 웨이퍼로 넘길 제어기 상태 (docs/43)
 
     def arrays(self) -> dict:
-        return {k: np.asarray(v) for k, v in self.__dict__.items() if k not in ("events", "lam_hat", "ident")}
+        return {k: np.asarray(v) for k, v in self.__dict__.items() if k not in ("events", "lam_hat", "ident", "final")}
 
 
 def _J2(cfg: Config) -> np.ndarray:
@@ -107,7 +117,8 @@ def _evaluate(plant, P, k, phi, extra: dict, guess):
 
 def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings = LoopSettings(),
              eta=None, phi_events: list = (), update_on_phi: bool = True, lin_cfg: Config | None = None,
-             dist=None, ff=None, r0=None, K_hat: np.ndarray | None = None, start: tuple | None = None) -> Run:
+             dist=None, ff=None, r0=None, K_hat: np.ndarray | None = None, start: tuple | None = None,
+             K_table=None, lam_hat0: float = 1.0) -> Run:
     """폐루프를 T_end 초까지 돌린다.
 
     plant  : 실제로 쓰는 설정 (모델 오차는 여기서 kappa_scale 등을 바꿔 준다)
@@ -121,10 +132,12 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
     r0     : (n̄, ρ) 목표. None 이면 시작할 때의 측정값을 목표로 쓴다
     plant  : Config 대신 함수 (P, k, φ, **dist) → (n̄, ρ) 를 줄 수 있다 (선형 플랜트로 잡음 몬테카를로, docs/39)
     K_hat  : 제어기가 쓰는 (ln P, ln k) 이득 2×2. 주면 model 로 야코비안을 구하지 않는다(신뢰 영역 재선형화도 안 함)
-    start  : 함수 플랜트일 때 시작 (P_tot, k, φ)
+    start  : 함수 플랜트일 때 시작 (P_tot, k, φ). Config 플랜트에서도 주면 그 입력에서 시작한다(로트의 다음 웨이퍼)
+    K_table: 운전점별 K̂ 표 (ktable.KTable). 주면 실행 중에 모델을 풀지 않고, 시작점과 신뢰 영역을 벗어난 점에서 표를 읽는다 (docs/43)
+    lam_hat0: 시작 λ̂ (앞 웨이퍼에서 식별한 값을 넘길 때)
     """
     rng = np.random.default_rng(s.seed)
-    if callable(plant):
+    if start is not None:
         P, k_set, phi = start
     else:
         P, k_set, phi = plant.op.P_tot, plant.op.k, plant.op.phi
@@ -132,13 +145,15 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
     fixed_K = K_hat is not None
     if fixed_K:
         lin, K = None, np.asarray(K_hat, float)
+    elif K_table is not None:
+        lin, K = None, K_table.K(P, k_set)
     else:
         lin = lin_cfg or model.with_op(P_tot=P, k=k_set, phi=phi)
         K = _J2(lin)
     u_lin = np.log([P, k_set])
-    lam_hat, pend = 1.0, None           # pend: 마지막 k 이동의 (측정 ln ρ, 예측 Δln ρ)
+    lam_hat, pend = float(lam_hat0), None   # pend: 마지막 k 이동의 (측정 ln ρ, 예측 Δln ρ)
     k_loop_ok = True                    # 식별에서 부호가 반대로 나오면 k 채널을 닫지 않는다
-    idn = dict(phase=0, t0=0.0, base=(P, k_set), m=[[], [], []], pred=0.0) if s.ident else None
+    idn = dict(phase=0, t0=s.ident_start, base=(P, k_set), m=[[], [], []], pred=0.0, on=False) if s.ident else None
     d0 = dist(0.0) if dist else {}
     f0 = np.asarray(ff(0.0)) if ff else np.zeros(2)
     k_act = k_set * np.exp(f0[1])
@@ -159,10 +174,14 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
             if ff is not None:
                 P, k_set = ff; k_act = k_set
             if update_on_phi and not fixed_K:
-                lin = model.with_op(P_tot=P, k=k_set, phi=phi); K = _J2(lin); u_lin = np.log([P, k_set])
+                if K_table is not None:
+                    K = K_table.K(P, k_set); u_lin = np.log([P, k_set])
+                else:
+                    lin = model.with_op(P_tot=P, k=k_set, phi=phi); K = _J2(lin); u_lin = np.log([P, k_set])
             pend, next_k = None, i + every_k
             run.events.append((t, f"φ → {np.degrees(phi):.0f}°" + (", J 갱신" if update_on_phi else ", J 그대로")))
         # ---- 목표 변경 → 피드포워드
+        id_active = idn is not None and idn["phase"] < 3 and t >= s.ident_start - 1e-9
         while tgt and tgt[0][0] <= t + 1e-9 and (idn is None or idn["phase"] == 3):
             _, rho_t, *opt = tgt.pop(0)
             dr = np.array([0.0, np.log(rho_t) - r[1]])
@@ -187,7 +206,10 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
         if report:
             m = np.mean(window[-every_m:], axis=0) + rng.normal(0.0, s.noise, 2)
         # ---- 운전 시작 식별: 두 루프를 멈추고 기준 → 계단 → 기준 (docs/39)
-        if idn is not None and idn["phase"] < 3:
+        if id_active:
+            if not idn["on"]:                           # 식별 시작: 지금 입력을 기준으로 잡는다
+                idn["on"], idn["base"], idn["t0"] = True, (P, k_set), t
+                run.events.append((t, "식별 시작"))
             ph = idn["phase"]
             if report and t - s.T_meas >= idn["t0"] + (s.ident_settle if ph else 0.0) - 1e-9:
                 idn["m"][ph].append(m.copy())
@@ -242,8 +264,14 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
             e_prev[1] = e[1]
             # 신뢰 영역을 벗어나면 그 점에서 K̂ 를 다시 구함
             if not fixed_K and np.max(np.abs(np.log([P, k_set]) - u_lin)) > s.trust:
-                lin = model.with_op(P_tot=P, k=k_set, phi=phi); K = _J2(lin); u_lin = np.log([P, k_set])
-                run.events.append((t, "K̂ 재선형화"))
+                if K_table is not None:
+                    K = K_table.K(P, k_set); u_lin = np.log([P, k_set])
+                    run.events.append((t, "K̂ 표에서 다시 읽음"))
+                else:
+                    lin = model.with_op(P_tot=P, k=k_set, phi=phi); K = _J2(lin); u_lin = np.log([P, k_set])
+                    run.events.append((t, "K̂ 재선형화"))
+    run.final = dict(P=float(P), k_set=float(k_set), phi=float(phi), lam_hat=float(lam_hat), K=K.copy(),
+                     k_loop_ok=bool(k_loop_ok))
     return run
 
 
