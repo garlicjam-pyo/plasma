@@ -57,8 +57,8 @@ def ion_neutral_freq(cfg: Config) -> float:
 
 
 def ion_mobility(cfg: Config) -> float:
-    """이온 이동도 μ_i = e / (M ν_in) [m^2/(V s)]. 양극성 확산 계수는 D_a = μ_i T_e."""
-    return e / (M * ion_neutral_freq(cfg))
+    """이온 이동도 μ_i = e / (M ν_in) [m^2/(V s)]. 양극성 확산 계수는 D_a = μ_i T_e. mobility_scale 배수(진단용)를 곱한다."""
+    return cfg.num.mobility_scale * e / (M * ion_neutral_freq(cfg))
 
 
 def conductivity(ne, Te, cfg: Config):

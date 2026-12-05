@@ -109,6 +109,7 @@ class Numerics:
     #   docs/33 참고. 문서 32 의 비교에서 50 mTorr 모양을 맞추는 방향(κ 를 줄임)과 같았다.
     kappa_model: str = "fluid"
     lambda_eps_ng: float = 1.17 * 3.219e19
+    mobility_scale: float = 1.0     # 이온 이동도(양극성 확산 계수 D_a = μ_i T_e) 배수. 진단용(docs/34). 축 방향 손실 닫힘에도 같이 들어간다
     # --- 수송 Newton 반복
     newton_tol: float = 1e-10       # 무차원 잔차의 최대값 허용치
     newton_max: int = 40
