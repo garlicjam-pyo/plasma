@@ -3,8 +3,7 @@
 플라즈마 전자공학 IC-PBL 프로젝트 — **주제 3**
 
 > **이 브랜치(`presentation/2nd`)는 2차 발표 내용이다.** 챔버 모델 수식과 제어기 설계 결론만 담았다.
-> 1차 발표 자료는 [`presentation/1st`](https://github.com/garlicjam-pyo/plasma/tree/presentation/1st), 개발은 [`topic/two-zone-model`](https://github.com/garlicjam-pyo/plasma/tree/topic/two-zone-model)에 있다.
-
+>
 하나의 ICP 챔버에서 웨이퍼 평균 밀도 n̄를 지키면서 중앙/가장자리 밀도비 ρ = n_c / n_edge를 따로 맞춘다. 두 코일을 독립 RF 전원으로 구동하고, 챔버 수식 모델에서 구한 이득 행렬 하나로 피드포워드와 되먹임을 함께 한다. 범위는 아르곤 약 10 mTorr와 우리 챔버 수식이다.
 
 **처음 읽을 곳: [설계 흐름과 결론](docs/flow/README.md)**
