@@ -26,6 +26,7 @@
 | `python sim/run_lot43.py prep / step / bigstep / sweep / pressure / validate / plot` | K̂ 표, 회귀, 25장 로트, 압력 외란, 직접 풀이 대조, 그림 | 43 |
 | `python sim/run_robust44.py sweep / ffonly / step / fixed / plot` | 선형 플랜트로 진단 잡음·주기·지연 강건성, 대기 규칙 비교 (`plots_robust44.py`) | 44 |
 | `python sim/run_review45.py flux / scale / siso / cross / seeds / map200 / plot` | 논리 검토: 이온 선속 잔차, 외란 크기 문턱, 단일 루프 비교, 교차 이득 오차, 시드 200개 통과 지도 | 45 |
+| `python sim/run_zone46.py reach / loop / plot` | 한 영역을 유지하며 다른 영역 바꾸기: 정상상태 범위, 폐루프(플랜트 세 개) | 46 |
 
 ## 규칙
 
