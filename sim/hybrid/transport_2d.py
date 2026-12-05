@@ -69,7 +69,7 @@ class Transport2D:
         cfg, dr, dz, mu = self.cfg, self.grid.dr, self.dz, self.mu_i
         n, Te = st.n, st.Te
         nT = n * Te
-        kappa = cfg.num.kappa_scale * 2.5 * n * e**2 * Te / (me * cfg.op.n_gas * ph.K_el(Te))
+        kappa = ph.thermal_conductivity(n, Te, cfg)
         out_n = np.zeros_like(n); out_e = np.zeros_like(n); work = np.zeros_like(n)
 
         def add_face(a, b, area, d):

@@ -72,7 +72,7 @@ class RadialTransport:
         Tf = 0.5 * (Te[1:] + Te[:-1])
         flux = -self.mu_i * (NT[1:] - NT[:-1]) / dr          # Γ̂ [1/(m s)]
         nu_m = cfg.op.n_gas * ph.K_el(Te)
-        kappa = cfg.num.kappa_scale * 2.5 * N * e**2 * Te / (me * nu_m)   # z 적분 열전도도
+        kappa = ph.thermal_conductivity(N, Te, cfg)                       # z 적분 열전도도 (닫힘은 cfg.num.kappa_model)
         q = 2.5 * e * Tf * flux - 0.5 * (kappa[1:] + kappa[:-1]) * (Te[1:] - Te[:-1]) / dr
         dphi = Tf * np.log(N[1:] / N[:-1]) + (Te[1:] - Te[:-1])   # 이웃 셀 사이 전위차 [V]
         # --- 측벽: Bohm 경계 −D_a ∂N/∂r = N_w u_B

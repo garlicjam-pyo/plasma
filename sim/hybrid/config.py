@@ -35,6 +35,7 @@ class Geometry:
     window: float = 0.015           # 유전체 창 두께 [m]
     coil_gap: float = 0.005         # 창 윗면에서 코일 중심까지 높이 [m]
     top_gap: float = 0.06           # 코일 위쪽 금속 덮개까지 거리 [m]
+    R_shield: float = 0.0           # 창 위쪽(코일 영역) 금속 차폐의 반지름 [m]. R 이하이면 측벽이 r = R 로 그대로 올라간다
     r_in: Tuple[float, ...] = (0.075, 0.085)      # 안쪽 코일 각 턴의 반지름 [m]
     r_out: Tuple[float, ...] = (0.1525, 0.1575)   # 바깥쪽 코일 각 턴의 반지름 [m]
     # 평가 영역 (발표 덱 2·12쪽): 중앙 0–5 cm, 가장자리 12–14.5 cm
@@ -101,6 +102,13 @@ class Numerics:
     transport: str = "radial_1d"    # 수송 모델: "radial_1d"(z 적분 반경 1D) | "full_2d"(검증용 (r, z) 2D)
     axial_closure: str = "robin"    # 축 방향 손실 닫힘: "robin"(유체 Bohm 경계) | "h_factor"(교재 h_L)
     kappa_scale: float = 1.0        # 전자 열전도도 배수 (모델 민감도용. 아주 크게 주면 T_e 균일 극한)
+    # 전자 열전도도 닫힘: "fluid"(기본, κ = (5/2) n e² T_e / (m ν_m)) | "relaxation"(열 완화 길이 = 운동학 에너지 완화 길이)
+    #   relaxation: κ = e n λ_ε² ∂ν_E/∂T_e. 이렇게 두면 국소 열 완화 길이 sqrt(κ / (e n ∂ν_E/∂T_e)) 가 λ_ε 와 같아진다.
+    #   λ_ε = lambda_eps_ng / n_g. 기준값은 Kim & Chung, Phys. Plasmas 27, 063511 (2020) 식 (5)의 15.7 eV 값
+    #   (1 mTorr 119 cm, 50 mTorr 2.3 cm)에서 λ_ε × p = 117 cm·mTorr (300 K) → λ_ε n_g = 1.17 m × 3.219e19 m^-3.
+    #   docs/33 참고. 문서 32 의 비교에서 50 mTorr 모양을 맞추는 방향(κ 를 줄임)과 같았다.
+    kappa_model: str = "fluid"
+    lambda_eps_ng: float = 1.17 * 3.219e19
     # --- 수송 Newton 반복
     newton_tol: float = 1e-10       # 무차원 잔차의 최대값 허용치
     newton_max: int = 40
@@ -126,3 +134,15 @@ class Config:
 
     def with_geom(self, **kw) -> "Config":
         return replace(self, geom=replace(self.geom, **kw))
+
+    def with_open_shield(self, margin: float = 0.11, top_gap: float = 0.20) -> "Config":
+        """창 위쪽 금속 차폐를 넓힌 복사본 (docs/33).
+
+        반지름은 R + margin, 덮개는 코일 위 top_gap. 창 위 영역의 z 셀 크기는 원래 값으로 유지한다
+        (자기 인덕턴스가 격자 크기에 기대므로). 기본값은 Kim & Chung (2020) 형상에서 결합이
+        더 넓혀도 5 % 안에서 그대로인 지점(반지름 30 cm, 덮개 20 cm)이다.
+        """
+        g, num = self.geom, self.num
+        dz_up = (g.window + g.coil_gap + g.top_gap) / num.Nz_upper
+        nzu = int(round((g.window + g.coil_gap + top_gap) / dz_up))
+        return replace(self, geom=replace(g, R_shield=g.R + margin, top_gap=top_gap), num=replace(num, Nz_upper=nzu))

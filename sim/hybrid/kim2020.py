@@ -140,10 +140,11 @@ def _pick(Z, Rpl, target):
 
 
 def solve_resonance(cfg: Config, P_in: float, p: float, non: Solution, max_iter: int = 80,
-                    relax: float = 0.5, tol: float = 1e-5, r2: float = R2) -> ResonanceFit:
+                    relax: float = 0.5, tol: float = 1e-5, r2: float = R2, stop_unreachable: int | None = None) -> ResonanceFit:
     """공진: 측정 부하비와 무전원 조건으로 (k, φ) 를 역산하며 플라즈마와 자기일관으로 푼다.
 
     r2: 수동 코일 저항 [Ω]. 기본은 논문의 0.03 Ω. 0 에 가깝게 주면 손실 없는 수동 코일(진단용)이다.
+    stop_unreachable: 이 횟수만큼 연속으로 목표 밖이면 멈춘다(계산 시간 절약, docs/33). None 이면 끝까지 반복(docs/32).
     """
     m_non = measured_power(P_in, p, "non-resonance")
     m_res = measured_power(P_in, p, "resonance")
@@ -154,7 +155,7 @@ def solve_resonance(cfg: Config, P_in: float, p: float, non: Solution, max_iter:
     Z = non.unit.Z_port.copy(); Z[0, 0] -= non.cfg.op.R_coil_in; Z[1, 1] += r2 - non.cfg.op.R_coil_out
     r, _, _ = _pick(Z, non.unit.R_pl, target)
     k, phi = r["k"], r["phi"]
-    guess, hist = non.state, []
+    guess, hist, miss = non.state, [], 0
     for it in range(max_iter):
         sol = solve_point(c0.with_op(k=k, phi=phi), guess=guess)
         guess = sol.state
@@ -164,7 +165,8 @@ def solve_resonance(cfg: Config, P_in: float, p: float, non: Solution, max_iter:
         hist.append(dict(it=it, k=k, phi_deg=np.degrees(phi), k_target=r["k"], phi_target_deg=np.degrees(r["phi"]), reachable=reach))
         done = abs(np.log(k_new / k)) < tol and abs(phi_new - phi) < tol
         k, phi = k_new, phi_new
-        if done:
+        miss = 0 if reach else miss + 1
+        if done or (stop_unreachable and miss >= stop_unreachable):
             break
     sol = solve_point(c0.with_op(k=k, phi=phi), guess=guess)
     Z = sol.unit.Z_port

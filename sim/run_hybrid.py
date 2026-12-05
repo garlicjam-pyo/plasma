@@ -9,6 +9,7 @@
     python sim/run_hybrid.py check                   # 자체 검산 (포인팅·상반성·보존·T_e 균일 극한의 해석해)
     python sim/run_hybrid.py validate2d              # 반경 1D 수송을 (r, z) 2D 수송과 비교 (축소 오차)
     python sim/run_hybrid.py point --transport 2d    # 2D 수송으로 운전점 계산 (jacobian, iso, map 에도 쓸 수 있음)
+    python sim/run_hybrid.py point --kappa relaxation --shield open   # 보정 선택 옵션 (docs/33)
     python sim/run_hybrid.py margin                  # J_ctrl 을 바깥 제어 루프에 넣었을 때의 위상 여유 어림
     python sim/run_hybrid.py compare 파일 [--r-scale 0.01 --n-scale 1e6]   # 외부(COMSOL) 분포와 비교
     python sim/run_hybrid.py all                     # 위 계산을 차례로 모두
@@ -37,13 +38,19 @@ OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid"
 def make_config(a) -> Config:
     """명령줄 인자를 설정에 반영한다."""
     cfg = Config().with_op(P_tot=a.P, k=a.k, phi=np.radians(a.phi), p_mtorr=a.p, coil_mode=a.mode)
-    return cfg.with_num(transport="full_2d" if a.transport == "2d" else "radial_1d")
+    cfg = cfg.with_num(transport="full_2d" if a.transport == "2d" else "radial_1d", kappa_model=a.kappa)
+    return cfg.with_open_shield() if a.shield == "open" else cfg
+
+
+def _variant(a) -> str:
+    """보정 선택 옵션을 쓴 결과는 기본 결과 파일을 덮어쓰지 않도록 이름에 표시한다."""
+    return ("_kappaR" if getattr(a, "kappa", "fluid") == "relaxation" else "") + ("_shieldopen" if getattr(a, "shield", "wall") == "open" else "")
 
 
 def cmd_point(a) -> None:
     cfg = make_config(a)
     sol = solve_point(cfg, verbose=True)
-    tag = f"point_{a.mode}_P{a.P:g}_k{a.k:g}_phi{a.phi:g}" + ("_2d" if a.transport == "2d" else "")
+    tag = f"point_{a.mode}_P{a.P:g}_k{a.k:g}_phi{a.phi:g}" + ("_2d" if a.transport == "2d" else "") + _variant(a)
     paths = export.save_solution(sol, OUT, tag)
     plots_point.plot_point(sol, OUT / f"{tag}.png")
     m, b = sol.metrics, sol.balance
@@ -69,7 +76,7 @@ def cmd_jacobian(a) -> None:
     cfg = make_config(a).with_op(coil_mode="dual")
     dual = control.control_jacobian(cfg)
     single = control.control_jacobian(cfg.with_op(coil_mode="single_series"))
-    tag = f"jacobian_P{a.P:g}_k{a.k:g}_phi{a.phi:g}"
+    tag = f"jacobian_P{a.P:g}_k{a.k:g}_phi{a.phi:g}" + _variant(a)
     _save_jacobian(dual, tag + "_dual"); _save_jacobian(single, tag + "_single")
     rows = []
     for mode, jc in (("dual", dual), ("single_series", single)):
@@ -94,20 +101,20 @@ def cmd_iso(a) -> None:
     scans = [first] + [control.iso_mean_scan(cfg, k_values, np.radians(d), target) for d in (90.0, 180.0)]
     rows = [[np.degrees(s["phi"]), *vals] for s in scans
             for vals in zip(s["k"], s["P_tot"], s["n_bar"], s["rho"], s["n_c"], s["n_edge"], s["I0"])]
-    export.write_csv(OUT / "iso_mean_scan.csv", ["phi_deg", "k", "P_tot_W", "n_bar_m3", "rho", "n_c_m3", "n_edge_m3", "I0_A"], rows)
-    plots_control.plot_iso_scan(scans, OUT / "iso_mean_scan.png")
+    export.write_csv(OUT / f"iso_mean_scan{_variant(a)}.csv", ["phi_deg", "k", "P_tot_W", "n_bar_m3", "rho", "n_c_m3", "n_edge_m3", "I0_A"], rows)
+    plots_control.plot_iso_scan(scans, OUT / f"iso_mean_scan{_variant(a)}.png")
     for s in scans:
         print(f"φ = {np.degrees(s['phi']):5.0f}°: ρ {s['rho'].min():.3f} – {s['rho'].max():.3f}, "
               f"P_tot {s['P_tot'].min():.0f} – {s['P_tot'].max():.0f} W, n̄_w 편차 {np.max(np.abs(s['n_bar']/target-1)):.1e}")
-    print("저장:", OUT / "iso_mean_scan.png")
+    print("저장:", OUT / f"iso_mean_scan{_variant(a)}.png")
 
 
 def cmd_map(a) -> None:
     cfg = make_config(a).with_op(coil_mode="dual")
     mp = control.response_map(cfg, np.linspace(0.3, 3.0, 19), np.radians(np.linspace(-180, 180, 25)))
     rows = [[np.degrees(p), k, mp["n_bar"][i, j], mp["rho"][i, j]] for i, p in enumerate(mp["phi"]) for j, k in enumerate(mp["k"])]
-    export.write_csv(OUT / "response_map.csv", ["phi_deg", "k", "n_bar_m3", "rho"], rows)
-    plots_control.plot_map(mp, cfg, OUT / "response_map.png")
+    export.write_csv(OUT / f"response_map{_variant(a)}.csv", ["phi_deg", "k", "n_bar_m3", "rho"], rows)
+    plots_control.plot_map(mp, cfg, OUT / f"response_map{_variant(a)}.png")
     print(f"ρ 범위 {mp['rho'].min():.3f} – {mp['rho'].max():.3f} · 저장: {OUT / 'response_map.png'}")
 
 
@@ -183,6 +190,8 @@ def main() -> None:
     ap.add_argument("--p", type=float, default=10.0, help="압력 [mTorr]")
     ap.add_argument("--mode", default="dual", choices=["dual", "single_series", "single_inner"])
     ap.add_argument("--transport", default="1d", choices=["1d", "2d"], help="수송 모델: 반경 1D(기본) 또는 (r, z) 2D 검증판")
+    ap.add_argument("--kappa", default="fluid", choices=["fluid", "relaxation"], help="전자 열전도 닫힘 (docs/33)")
+    ap.add_argument("--shield", default="wall", choices=["wall", "open"], help="창 위쪽 차폐: 측벽 그대로(기본) 또는 넓힘 (docs/33)")
     ap.add_argument("--r-scale", type=float, default=1.0, help="외부 파일의 r 을 m 로 바꾸는 배수")
     ap.add_argument("--n-scale", type=float, default=1.0, help="외부 파일의 밀도를 m^-3 로 바꾸는 배수")
     a = ap.parse_args()

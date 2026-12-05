@@ -68,9 +68,22 @@ def conductivity(ne, Te, cfg: Config):
 
 
 def thermal_conductivity(ne, Te, cfg: Config):
-    """전자 열전도도 κ_e = (5/2) n_e e^2 T_e / (m_e ν_m) [W/(m V)]."""
+    """전자 열전도도 [W/(m V)]. ne 대신 z 적분 밀도를 주면 z 적분 열전도도가 된다(n 에 선형).
+
+    fluid      : κ = (5/2) n_e e^2 T_e / (m_e ν_m)                (교재 유체 식)
+    relaxation : κ = e n_e λ_ε^2 ∂ν_E/∂T_e,  λ_ε = lambda_eps_ng / n_g   (docs/33)
+                 ν_E 는 전자 하나의 충돌 에너지 손실률 [V/s]. 이 κ 에서 국소 열 완화 길이가 λ_ε 다.
+    kappa_scale 배수는 두 경우 모두 곱한다.
+    """
+    if cfg.num.kappa_model == "relaxation":
+        lam = cfg.num.lambda_eps_ng / cfg.op.n_gas
+        h = 1e-4
+        dnu = (collision_loss_rate(Te + h, cfg.op.n_gas) - collision_loss_rate(Te - h, cfg.op.n_gas)) / (2 * h)
+        return cfg.num.kappa_scale * e * ne * lam**2 * dnu
+    if cfg.num.kappa_model != "fluid":
+        raise ValueError(f"kappa_model 은 'fluid' 또는 'relaxation': {cfg.num.kappa_model!r}")
     nu_m = cfg.op.n_gas * K_el(Te)
-    return 2.5 * ne * e**2 * Te / (me * nu_m)
+    return cfg.num.kappa_scale * 2.5 * ne * e**2 * Te / (me * nu_m)
 
 
 # ------------------------------------------------------------------ 축 방향 기본 모드 닫힘

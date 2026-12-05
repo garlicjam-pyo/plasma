@@ -3,6 +3,7 @@
     [∂/∂r (1/r) ∂(r·)/∂r + ∂²/∂z² − jωμ0 σ_p] A_θ = −μ0 J_coil,θ ,   E_θ = −jω A_θ
 
 - 셀 중심 유한차분. 축(r = 0)과 바깥 금속 경계(측벽·바닥·덮개)에서 A_θ = 0.
+- Geometry.R_shield > R 이면 창 위쪽(코일 영역)만 r = R_shield 까지 넓힌다. 플라즈마 높이의 측벽(r = R)은 그대로다.
 - σ_p 가 고정이면 식이 전류에 선형이다. 그래서 안쪽·바깥쪽 코일에 1 A 씩 흘린
   단위 응답 A_in, A_out 을 한 번씩만 풀고, (k, φ) 는 중첩으로 처리한다.
 - 전류 진폭 I_0 는 포트 전력 조건으로 정한다 (덱 부록 16쪽).
@@ -47,8 +48,15 @@ class EMSolver:
 
     def __init__(self, grid: Grid, cfg: Config):
         self.grid, self.cfg = grid, cfg
-        Nr, Nz, dr = grid.Nr, grid.Nz, grid.dr
-        r, rf, dz = grid.r, grid.r_face, grid.dz
+        Nz, dr, dz = grid.Nz, grid.dr, grid.dz
+        # --- 전자기장 계산 영역의 반경: 창 위쪽 금속 덮개(R_shield)가 챔버보다 넓으면 반경 격자를 바깥으로 늘린다.
+        #     플라즈마 높이(z < L)에서 r > R 은 금속 측벽이라 A = 0, 그 위(창·코일·공기)는 r = R_shield 까지 빈 공간.
+        n_ext = max(0, int(round((cfg.geom.R_shield - cfg.geom.R) / dr)))
+        Nr = grid.Nr + n_ext
+        self.Nr_em, self.n_ext = Nr, n_ext
+        r = (np.arange(Nr) + 0.5) * dr                    # 셀 중심 반지름 [m] (전자기장 격자)
+        rf = np.arange(Nr + 1) * dr
+        self.r_em = r
         # --- 반경 연산자 ∂/∂r[(1/r) ∂(rA)/∂r] (삼중대각)
         up = np.zeros(Nr); lo = np.zeros(Nr); di = np.zeros(Nr)
         up[:-1] = r[1:] / (rf[1:-1] * dr**2)             # A_{i+1} 계수
@@ -56,7 +64,7 @@ class EMSolver:
         di[:-1] -= r[:-1] / (rf[1:-1] * dr**2)           # 바깥쪽 면에서 A_i 계수
         di[1:] -= r[1:] / (rf[1:-1] * dr**2)             # 안쪽 면에서 A_i 계수
         di[0] -= 4.0 / dr**2                             # 축: A ∝ r 이므로 (1/r)∂(rA)/∂r = 4A_0/dr
-        di[-1] -= 2.0 * r[-1] / (rf[-1] * dr**2)         # 측벽: A = 0
+        di[-1] -= 2.0 * r[-1] / (rf[-1] * dr**2)         # 바깥 금속 경계: A = 0
         Dr = sp.diags([lo[1:], di, up[:-1]], [-1, 0, 1])
         # --- z 연산자 ∂²/∂z² (셀 크기가 달라도 되도록 면 간격을 따로 계산)
         h = 0.5 * (dz[1:] + dz[:-1])                     # 이웃 셀 중심 사이 거리
@@ -66,21 +74,42 @@ class EMSolver:
         diz[0] -= 2.0 / dz[0] ** 2                       # 바닥(웨이퍼): A = 0
         diz[-1] -= 2.0 / dz[-1] ** 2                     # 덮개: A = 0
         Dz = sp.diags([loz[1:], diz, upz[:-1]], [-1, 0, 1])
-        self.lap = (sp.kron(Dz, sp.identity(Nr)) + sp.kron(sp.identity(Nz), Dr)).tocsc()
+        lap = sp.kron(Dz, sp.identity(Nr)) + sp.kron(sp.identity(Nz), Dr)
+        if n_ext:
+            lap = self._metal_sidewall(lap.tolil(), r, rf, loz, dz, grid.Nr, grid.Nzp, Nr, Nz, dr)
+        self.lap = lap.tocsc()
         # --- 코일 전류 분배 가중치 (1 A 가 흐를 때 각 셀이 받는 전류 몫)
         self.w_in = self._coil_weights(cfg.geom.r_in)
         self.w_out = self._coil_weights(cfg.geom.r_out)
-        self.cell_vol = (grid.area[None, :] * dz[:, None])       # 고리 셀 부피 [m^3]
+        self.cell_vol = (grid.area[None, :] * dz[:, None])       # 고리 셀 부피 [m^3] (플라즈마 반경까지)
+
+    @staticmethod
+    def _metal_sidewall(lap, r, rf, loz, dz, Nr_p, Nzp, Nr, Nz, dr):
+        """r ≥ R, z < L 의 셀을 금속(A = 0)으로 만들고, 그 경계면에 맞닿은 셀은 면에서 A = 0 인 조건으로 바꾼다."""
+        idx = lambda j, i: j * Nr + i
+        for j in range(Nzp):                              # 플라즈마 높이: 측벽 면 r = R
+            row, nb = idx(j, Nr_p - 1), idx(j, Nr_p)
+            lap[row, nb] = 0.0
+            lap[row, row] += -r[Nr_p - 1] / (rf[Nr_p] * dr**2)   # 바깥 면 항 −r_i/(r_f dr²) → −2 r_i/(r_f dr²)
+        for i in range(Nr_p, Nr):                         # 측벽 윗면 z = L (창 아래 면과 같은 높이)
+            row, nb = idx(Nzp, i), idx(Nzp - 1, i)
+            lap[row, nb] = 0.0
+            lap[row, row] += loz[Nzp] - 2.0 / dz[Nzp] ** 2
+        for j in range(Nzp):                              # 금속 셀: A = 0 (행을 단위 행으로)
+            for i in range(Nr_p, Nr):
+                k = idx(j, i)
+                lap.rows[k] = [k]; lap.data[k] = [1.0]
+        return lap
 
     def _coil_weights(self, radii) -> np.ndarray:
-        """각 턴의 전류를 가까운 네 셀에 거리 비례(쌍선형)로 나눠 준다. 모양 (Nz, Nr)."""
+        """각 턴의 전류를 가까운 네 셀에 거리 비례(쌍선형)로 나눠 준다. 모양 (Nz, Nr_em)."""
         g = self.grid
-        w = np.zeros((g.Nz, g.Nr))
+        w = np.zeros((g.Nz, self.Nr_em))
         zc = self.cfg.geom.z_coil
         j = int(np.clip(np.searchsorted(g.z, zc) - 1, 0, g.Nz - 2))
         tz = (zc - g.z[j]) / (g.z[j + 1] - g.z[j])
         for rt in radii:
-            i = int(np.clip(np.floor(rt / g.dr - 0.5), 0, g.Nr - 2))
+            i = int(np.clip(np.floor(rt / g.dr - 0.5), 0, self.Nr_em - 2))
             tr = rt / g.dr - 0.5 - i
             for jj, wz in ((j, 1 - tz), (j + 1, tz)):
                 for ii, wr in ((i, 1 - tr), (i + 1, tr)):
@@ -93,24 +122,25 @@ class EMSolver:
         omega = cfg.op.omega
         zp = g.z[: g.Nzp]
         sigma = ph.conductivity(state.ne_rz(zp, cfg), state.Te_rz(zp), cfg)   # (Nzp, Nr)
-        diag = np.zeros((g.Nz, g.Nr), dtype=complex)
-        diag[: g.Nzp] = -1j * omega * MU0 * sigma            # 창·공기 영역은 σ = 0
+        diag = np.zeros((g.Nz, self.Nr_em), dtype=complex)
+        diag[: g.Nzp, : g.Nr] = -1j * omega * MU0 * sigma    # 창·공기·금속 영역은 σ = 0
         lu = splu((self.lap + sp.diags(diag.ravel())).tocsc())
         cell_area = g.dr * g.dz[:, None]                     # r–z 단면에서 셀 넓이
         sol = []
         for w in (self.w_in, self.w_out):
             rhs = (-MU0 * w / cell_area).astype(complex).ravel()   # −μ0 J_coil (1 A)
-            sol.append(lu.solve(rhs).reshape(g.Nz, g.Nr))
-        A_in, A_out = sol
+            sol.append(lu.solve(rhs).reshape(g.Nz, self.Nr_em))
+        A_full = sol
+        A_in, A_out = (a[:, : g.Nr] for a in A_full)        # 플라즈마 반경까지만 돌려준다 (가열·그림용)
         re_sig = sigma.real
         # 플라즈마 부하 저항 행렬 R_ab = ω² ∫ Re(σ) A_a* A_b dV
         vol = self.cell_vol[: g.Nzp]
         pair = (A_in[: g.Nzp], A_out[: g.Nzp])
         R_pl = np.array([[omega**2 * np.sum(re_sig * np.conj(a) * b * vol) for b in pair] for a in pair])
         # 포트 임피던스 Z_ab = jω × (코일 a 의 턴들을 꿰는 자속, 코일 b 에 1 A)
-        link = lambda w, A: np.sum(w * 2 * np.pi * g.r[None, :] * A)
-        Z = 1j * omega * np.array([[link(self.w_in, A_in), link(self.w_in, A_out)],
-                                   [link(self.w_out, A_in), link(self.w_out, A_out)]])
+        link = lambda w, A: np.sum(w * 2 * np.pi * self.r_em[None, :] * A)
+        Z = 1j * omega * np.array([[link(self.w_in, A_full[0]), link(self.w_in, A_full[1])],
+                                   [link(self.w_out, A_full[0]), link(self.w_out, A_full[1])]])
         Z += np.diag([cfg.op.R_coil_in, cfg.op.R_coil_out])
         return UnitFields(A_in, A_out, re_sig, R_pl, Z)
 
