@@ -1,6 +1,6 @@
 # sim — 챔버 모델과 제어기 시뮬레이션
 
-2차 발표 브랜치의 코드다. 1차 발표용 0D·회로 스크립트는 [`presentation/1st`](https://github.com/garlicjam-pyo/plasma/tree/presentation/1st/sim) 브랜치에 있다.
+2차 발표 브랜치의 코드다.
 
 ## 구성
 

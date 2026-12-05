@@ -1,6 +1,6 @@
 # figures
 
-그림과 스크립트 산출 CSV. 그림을 만드는 코드는 `sim/`에 둔다. 1차 발표 그림은 [`presentation/1st`](https://github.com/garlicjam-pyo/plasma/tree/presentation/1st/figures) 브랜치에 있다.
+그림과 스크립트 산출 CSV. 그림을 만드는 코드는 `sim/`에 둔다.
 
 | 파일 | 내용 |
 | --- | --- |
