@@ -24,6 +24,7 @@
 | `python sim/run_gain38.py`, `run_ident39.py`, `run_prior41.py` | 이득 왜곡, 시작 식별, 제어기 모델 | 38, 39, 41 |
 | `python sim/run_arch42.py` | 외란 아래 이득, 레시피 고정 첫 웨이퍼 | 42 |
 | `python sim/run_lot43.py prep / step / bigstep / sweep / pressure / validate / plot` | K̂ 표, 회귀, 25장 로트, 압력 외란, 직접 풀이 대조, 그림 | 43 |
+| `python sim/run_robust44.py sweep / ffonly / step / fixed / plot` | 선형 플랜트로 진단 잡음·주기·지연 강건성, 대기 규칙 비교 (`plots_robust44.py`) | 44 |
 
 ## 규칙
 
