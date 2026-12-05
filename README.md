@@ -2,6 +2,9 @@
 
 플라즈마 전자공학 IC-PBL 프로젝트 — **주제 3**
 
+> **이 브랜치(`presentation/1st`)는 1차 발표(2026-11-05 결정, 11-26 녹화) 보관판이다.** 2026-11-26 상태 그대로이고 더 고치지 않는다.
+> 2차 발표 내용(챔버 모델 수식과 제어기 설계 결론)은 [`presentation/2nd`](https://github.com/garlicjam-pyo/plasma/tree/presentation/2nd), 개발은 `topic/two-zone-model`에 있다.
+
 하나의 ICP 챔버에서 중앙부와 가장자리의 전자 밀도를 독립적으로 조절할 수 있는 소스 구조와 구동 방식을 설계한다. 두 영역을 함께 올리고 내리는 것이 아니라, 밀도비
 
 ```math
