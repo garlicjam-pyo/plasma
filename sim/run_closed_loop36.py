@@ -22,12 +22,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hybrid import export  # noqa: E402
-from hybrid.closed_loop import LoopSettings, metrics, simulate  # noqa: E402
+from hybrid.closed_loop import DOC30, LoopSettings, metrics, simulate  # noqa: E402
 from hybrid.config import Config  # noqa: E402
 from hybrid.plots_point import BLUE, MUTED, ORANGE  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "closed_loop36"
-REC = LoopSettings(noise=0.0)
+REC = replace(DOC30, noise=0.0)   # 문서 30 설계값 (식별 없음)
 STEP = -0.12
 PLANTS = {"λ ≈ 0.56 (κ × 3)": 3.0, "λ = 1 (모델 = 실제)": 1.0, "λ ≈ 1.75 (κ × 0.1)": 0.1, "λ ≈ 1.94 (κ × 0.03)": 0.03}
 DESIGNS = {"α_ρ 0.66 (문서 30)": REC, "α_ρ 0.5": replace(REC, alpha_rho=0.5)}

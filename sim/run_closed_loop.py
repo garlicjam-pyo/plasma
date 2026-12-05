@@ -21,14 +21,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hybrid import export  # noqa: E402
-from hybrid.closed_loop import LoopSettings, metrics, simulate  # noqa: E402
+from hybrid.closed_loop import DOC30, LoopSettings, metrics, simulate  # noqa: E402
 from hybrid.config import Config  # noqa: E402
 from hybrid.inverse import solve_targets  # noqa: E402
 from hybrid.plots_point import BLUE, INK, MUTED, ORANGE  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid"
 GREEN, RED = "#2f8f6b", "#c0392b"
-REC = LoopSettings(noise=0.0)                                         # 권장 설계 (설계 성질을 보려고 잡음 0)
+REC = replace(DOC30, noise=0.0)                                       # 문서 30 권장 설계 (설계 성질을 보려고 잡음 0)
 FAST = replace(REC, T_k=1.0, alpha_n=1.0, alpha_rho=1.0, g_n=1.0, g_rho=1.0)
 STEP = -0.12                                                          # 계단 크기 Δln ρ
 

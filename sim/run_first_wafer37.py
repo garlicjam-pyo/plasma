@@ -19,6 +19,8 @@
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import os
 import sys
 from pathlib import Path
@@ -31,7 +33,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hybrid import export  # noqa: E402
-from hybrid.closed_loop import LoopSettings, simulate  # noqa: E402
+from hybrid.closed_loop import DOC30, LoopSettings, simulate  # noqa: E402
 from hybrid.config import Config  # noqa: E402
 from hybrid.control import control_jacobian  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
@@ -40,7 +42,7 @@ from hybrid.plots_point import BLUE, INK, MUTED, ORANGE  # noqa: E402
 OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "first_wafer37"
 T_REF, DT_W, X0, TAU_X = 330.0, 30.0, 0.01, 100.0
 T_END = 300.0
-SET = LoopSettings(noise=0.0)
+SET = replace(DOC30, noise=0.0)   # 문서 30 설계값 (식별 없음), 문서 37 결과 재현
 GREEN = "#2a9d55"
 
 

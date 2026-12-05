@@ -13,6 +13,8 @@
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import json
 import sys
 from pathlib import Path
@@ -20,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hybrid.closed_loop import LoopSettings, simulate  # noqa: E402
+from hybrid.closed_loop import DOC30, LoopSettings, simulate  # noqa: E402
 from hybrid.config import Config  # noqa: E402
 from hybrid.control import iso_mean_scan  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
@@ -109,7 +111,7 @@ def shape_scan(cfg0: Config, target: float) -> list[dict]:
 
 def dose(cfg0: Config, step: float = -0.12) -> list[dict]:
     """문서 30 권장 설계에 ρ 목표 계단을 넣고 도즈 오차 D = (1/T)∫|ln ρ/ρ*| dt 를 구한다."""
-    rec = LoopSettings(noise=0.0)
+    rec = replace(DOC30, noise=0.0)   # 문서 30 설계값
     cases = {"gain_x1.00": cfg0, "gain_x1.45": cfg0.with_num(kappa_scale=0.3), "gain_x0.56": cfg0.with_num(kappa_scale=3.0)}
     rows = []
     for name, plant in cases.items():
