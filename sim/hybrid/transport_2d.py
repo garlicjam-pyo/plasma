@@ -95,7 +95,7 @@ class Transport2D:
             wall_n[name] = np.sum(area * flux); wall_e[name] = np.sum(area * q)
         return dict(
             gen=self.vol * cfg.op.n_gas * ph.K_iz(Te) * n, div_n=out_n,
-            heat=self.vol * heat.p_abs, coll=self.vol * e * n * ph.collision_loss_rate(Te, cfg.op.n_gas),
+            heat=self.vol * heat.p_abs, coll=self.vol * e * n * ph.collision_loss_rate(Te, cfg.op.n_gas, cfg.op.x_imp),
             div_e=out_e, work=work,
             loss_axial=np.array(wall_n["bottom"] + wall_n["top"]), wall_radial_n=wall_n["side"],
             wall_axial=np.array(wall_e["bottom"] + wall_e["top"]), wall_radial_e=wall_e["side"])

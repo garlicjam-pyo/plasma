@@ -10,7 +10,7 @@ COMSOL 모델과 비교할 때도 이 파일의 값과 COMSOL 매개변수를 1:
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -69,15 +69,30 @@ class Operating:
     eta_match: float = 1.0          # 정합기·배선 효율 (P_port = eta_match · P_tot)
     R_coil_in: float = 0.10         # 안쪽 코일 직렬 저항 [Ω]
     R_coil_out: float = 0.15        # 바깥쪽 코일 직렬 저항 [Ω]
+    # ---- 벽 상태 (docs/37). 기본값이면 이전 결과와 같다.
+    T_wall: Optional[float] = None  # 벽 온도 센서 값 [K]. None 이면 T_gas 를 그대로 기체 온도로 쓴다
+    T_wall_ref: float = 330.0       # 길든(정상) 상태의 벽 온도 [K]. 이때 기체 온도가 T_gas 가 된다
+    x_imp: float = 0.0              # 벽에서 나온 탈기체 불순물의 몰분율 (전자 에너지 손실로만 반영)
 
     @property
     def omega(self) -> float:
         return 2 * np.pi * self.freq
 
     @property
+    def T_g(self) -> float:
+        """실제로 쓰는 기체 온도 [K].
+
+        벽 온도를 주면 T_g = T_gas + (T_wall − T_wall_ref). 압력이 일정할 때 중성 기체의 열은 벽으로 전도되어
+        빠지므로, 같은 전력에서는 기체 온도 분포 전체가 벽 온도 변화만큼 평행 이동한다고 본다 (dT_g/dT_w = 1).
+        """
+        if self.T_wall is None:
+            return self.T_gas
+        return self.T_gas + (self.T_wall - self.T_wall_ref)
+
+    @property
     def n_gas(self) -> float:
-        """중성 기체 밀도 n_g = p / (k_B T_g) [m^-3]."""
-        return self.p_mtorr * 1e-3 * 133.322 / (K_BOLTZ * self.T_gas)
+        """중성 기체 밀도 n_g = p / (k_B T_g) [m^-3]. 압력은 벽 쪽 게이지 값이다."""
+        return self.p_mtorr * 1e-3 * 133.322 / (K_BOLTZ * self.T_g)
 
     def effective_k_phi(self) -> Tuple[float, float]:
         """코일 구성에 따라 실제로 쓰는 (k, phi).

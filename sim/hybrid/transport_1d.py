@@ -95,7 +95,7 @@ class RadialTransport:
             loss_axial=g.area * nuL * N,                     # 위·아래 벽 입자 손실
             div_n=out_n[1:] - out_n[:-1],                    # 반경 방향 순유출
             heat=g.area * S,                                 # RF 가열
-            coll=g.area * e * N * ph.collision_loss_rate(Te, cfg.op.n_gas),
+            coll=g.area * e * N * ph.collision_loss_rate(Te, cfg.op.n_gas, cfg.op.x_imp),
             wall_axial=g.area * e * N * nuL * ph.WALL_COEF * Te,
             div_e=out_e[1:] - out_e[:-1],
             work=work,

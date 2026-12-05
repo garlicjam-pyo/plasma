@@ -67,7 +67,8 @@ def _J2(cfg: Config) -> np.ndarray:
 
 
 def simulate(plant: Config, model: Config, targets: list, T_end: float, s: LoopSettings = LoopSettings(),
-             eta=None, phi_events: list = (), update_on_phi: bool = True, lin_cfg: Config | None = None) -> Run:
+             eta=None, phi_events: list = (), update_on_phi: bool = True, lin_cfg: Config | None = None,
+             dist=None, ff=None, r0=None) -> Run:
     """폐루프를 T_end 초까지 돌린다.
 
     plant  : 실제로 쓰는 설정 (모델 오차는 여기서 kappa_scale 등을 바꿔 준다)
@@ -76,6 +77,9 @@ def simulate(plant: Config, model: Config, targets: list, T_end: float, s: LoopS
     eta    : 시각 → 정합 효율 (드리프트 외란), None 이면 1
     phi_events: [(시각, φ [rad], (P_ff, k_ff) 또는 None)] — 운전점 층이 위상 구간을 바꾸는 사건
     lin_cfg: 처음 K̂ 를 구할 운전점 (없으면 plant 의 시작 운전점). 갱신되지 않은 J 를 시험할 때 쓴다
+    dist   : 시각 → 플랜트 운전 조건 덮어쓰기 dict (예: {"T_wall": 305.0, "x_imp": 0.004}). 벽 상태 외란 (docs/37)
+    ff     : 시각 → (Δln P, Δln k) 피드포워드. 되먹임 상태(P, k_set)에 곱해서 내보낸다. 적분기는 남은 오차만 본다
+    r0     : (n̄, ρ) 목표. None 이면 시작할 때의 측정값을 목표로 쓴다
     """
     rng = np.random.default_rng(s.seed)
     P, k_set, phi = plant.op.P_tot, plant.op.k, plant.op.phi
@@ -83,10 +87,14 @@ def simulate(plant: Config, model: Config, targets: list, T_end: float, s: LoopS
     lin = lin_cfg or model.with_op(P_tot=P, k=k_set, phi=phi)
     K = _J2(lin); u_lin = np.log([P, k_set])
     lam_hat, pend = 1.0, None           # pend: 마지막 k 이동의 (측정 ln ρ, 예측 Δln ρ)
-    sol = solve_point(plant.with_op(P_tot=P, k=k_act))
+    d0 = dist(0.0) if dist else {}
+    f0 = np.asarray(ff(0.0)) if ff else np.zeros(2)
+    k_act = k_set * np.exp(f0[1])
+    sol = solve_point(plant.with_op(P_tot=P * np.exp(f0[0]), k=k_act, **d0))
     run, window = Run(), []
     y0 = np.log([sol.metrics.n_bar, sol.metrics.rho])
-    r = y0.copy(); m = y0.copy(); e_prev = np.zeros(2)
+    r = np.log(r0) if r0 is not None else y0.copy()
+    m = y0.copy(); e_prev = np.zeros(2)
     tgt = sorted(targets); phe = sorted(phi_events, key=lambda x: x[0])
     n_steps = int(round(T_end / s.dt))
     every_P, every_k, every_m = (int(round(x / s.dt)) for x in (s.T_P, s.T_k, s.T_meas))
@@ -112,13 +120,15 @@ def simulate(plant: Config, model: Config, targets: list, T_end: float, s: LoopS
                 P, k_set = _clip(P * np.exp(du[0]), k_set * np.exp(du[1]), s)
             pend, next_k = None, i + every_k
             run.events.append((t, f"ρ 목표 {rho_t:.2f}"))
-        # ---- 플랜트 (구동부 지연 → 정상상태 플라즈마)
-        k_act += (k_set - k_act) * (1 - np.exp(-s.dt / s.tau_m)) if i else 0.0
-        c = plant.with_op(P_tot=P * (eta(t) if eta else 1.0), k=k_act, phi=phi)
+        # ---- 플랜트 (구동부 지연 → 정상상태 플라즈마). 피드포워드는 되먹임 상태 위에 얹는다
+        f = np.asarray(ff(t)) if ff else np.zeros(2)
+        P_out, k_tgt = P * np.exp(f[0]), k_set * np.exp(f[1])
+        k_act += (k_tgt - k_act) * (1 - np.exp(-s.dt / s.tau_m)) if i else 0.0
+        c = plant.with_op(P_tot=P_out * (eta(t) if eta else 1.0), k=k_act, phi=phi, **(dist(t) if dist else {}))
         sol = solve_point(c, guess=sol.state)
         y = np.log([sol.metrics.n_bar, sol.metrics.rho])
         window.append(y)
-        for key, v in (("t", t), ("n_bar", sol.metrics.n_bar), ("rho", sol.metrics.rho), ("P", P), ("k", k_act),
+        for key, v in (("t", t), ("n_bar", sol.metrics.n_bar), ("rho", sol.metrics.rho), ("P", P_out), ("k", k_act),
                        ("r_n", np.exp(r[0])), ("r_rho", np.exp(r[1]))):
             getattr(run, key).append(v)
         # ---- 센서
