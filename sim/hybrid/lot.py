@@ -174,7 +174,8 @@ def run_lot(plant, sc: Scenario, mode: str, K_table, sens: dict | None = None, P
         t0 = i * sc.T_c
         d_fn = (lambda t, t0=t0: dist(t0 + t))
         f_fn = (lambda t, t0=t0: ff_lot(t0 + t)) if ff_lot else None
-        si = replace(s, integral=fb, ident=(ident and i == 0))
+        # 웨이퍼마다 다른 잡음 난수 (잡음 0 인 이상 진단 설정에서는 결과가 같다)
+        si = replace(s, integral=fb, ident=(ident and i == 0), seed=s.seed * 1000 + i)
         run = simulate(plant, None, [], sc.T_p, si, dist=d_fn, ff=f_fn, r0=tuple(y_star), K_table=K_table,
                        start=(P, k, 0.0), lam_hat0=lam)
         if i == 0 and run.ident:

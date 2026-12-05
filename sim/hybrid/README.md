@@ -111,6 +111,8 @@ Lee 등(2013)의 10·20 mTorr 실측(docs/34)은 열 완화 길이 닫힘을 지
 `LoopSettings.ident_start` 는 식별 시작 시각이다(기본 0 = 예전과 같음). 이상 진단 설정은 `closed_loop.IDEAL` 이다
 (센서 0.25 s·잡음 0, k 채널 2 s, 식별 δ 1 %·보고 1번·4 s 뒤 시작). 기본값 `LoopSettings()` 는 문서 39–41 재현용으로 그대로다.
 
+문서 44 에서 `LoopSettings.T_delay`(센서 지연, 기본 0 = 예전과 같음)와 `sensor_settings(잡음, 주기, 지연)`을 더했다. 후자는 진단 성능에 맞춰 갱신 시각(대기 규칙: 채널마다 자기 이동 뒤의 측정만 씀)과 식별(N 3, δ = max(1 %, 4.7σ))을 정한다. `sensor_settings(0, 0.25, 0)` 은 `IDEAL` 과 같다. `lot.run_lot` 은 웨이퍼마다 다른 잡음 난수를 쓴다.
+
 ## COMSOL 과 비교할 때
 
 1. `config.py` 의 형상·압력·주파수·코일 위치를 COMSOL 매개변수와 맞춘다.

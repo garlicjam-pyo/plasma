@@ -37,6 +37,7 @@ class LoopSettings:
     dt: float = 0.25            # 플랜트 부분 시간 [s]
     tau_m: float = 0.3          # 정합기를 따라가는 k 의 1차 지연 [s]
     noise: float = 0.01         # 센서 잡음 (ln 값의 표준편차)
+    T_delay: float = 0.0        # 센서 지연 [s]: 시각 t 의 보고는 [t − T_delay − T_meas, t − T_delay] 평균 (docs/44)
     g_n: float = 0.5            # P_tot 채널 적분 이득 (한 갱신의 보정 비율)
     g_rho: float = 0.5          # k 채널 적분 이득
     alpha_n: float = 0.65       # n̄ 피드포워드 비율 = 1/λ_P,max, λ_P,max = 1.53 (docs/38 Park 2017 근거의 최댓값)
@@ -67,6 +68,25 @@ DOC30 = LoopSettings(alpha_n=0.95, alpha_rho=0.66, ident=False)   # 문서 30 �
 # 문서 39–41 스크립트는 LoopSettings() 기본값(잡음 1 %, 1 s 센서)을 그대로 쓴다. 그 결과를 다시 만들 때는 기본값을 쓴다.
 #   식별 시작 4 s: 첫 웨이퍼 외란을 루프가 먼저 지운 뒤(k 갱신 두 번) 잰다. 루프를 멈춘 식별 동안 외란이 쌓이지 않게 한다
 IDEAL = LoopSettings(noise=0.0, T_meas=0.25, T_P=0.25, T_k=2.0, ident_n=1, ident_delta=0.01, ident_start=4.0)
+
+def sensor_settings(noise: float, T_meas: float, T_delay: float = 0.0, wait: bool = True,
+                    base: LoopSettings = IDEAL) -> LoopSettings:
+    """진단 성능(잡음, 보고 주기, 지연)에 맞춘 제어기 설정 (docs/44). 이득 g 와 피드포워드 비율은 그대로 둔다.
+
+    wait=True (기본, 설계 규칙): 채널마다 자기 이동 뒤에 시작한 측정만 쓴다. 지연은 속도만 늦추고 안정 한계(gλ < 2)는 그대로다.
+      P_tot 채널 T_P = T_meas + T_delay
+      k 채널     T_k = 5 τ_m + T_meas + T_delay 이상인 T_meas 의 배수 (이상 진단 설정의 2 s 보다 짧게는 두지 않음)
+    wait=False (비교용): 지연이 있어도 보고마다 갱신한다 (T_P = T_meas, T_k 는 지연 없는 규칙).
+    시작 식별: 잡음이 있으면 보고 3개 평균, 계단 δ = max(1 %, 4.7 σ) (docs/41 3.3절 규칙). 시작은 k 갱신 두 번 뒤 (docs/43).
+    """
+    d = T_delay if wait else 0.0
+    T_P = T_meas + d
+    T_k = max(base.T_k, float(np.ceil(round((5 * base.tau_m + T_meas + d) / T_meas, 9)) * T_meas))
+    n = 1 if noise == 0 else 3
+    delta = max(0.01, 4.7 * noise)
+    return replace(base, noise=noise, T_meas=T_meas, T_delay=T_delay, T_P=T_P, T_k=T_k,
+                   ident_n=n, ident_delta=delta, ident_start=2 * T_k)
+
 
 # 제어기 모델(K̂)의 보정층 (docs/41). 물리 기본 모델(κ × 1, 교재 유체 닫힘)은 그대로 두고, 제어기가 이득을 구할 때만
 # 실측(Kim 2013 직접 구동, Lee 2013)을 재현한 전자 열전도 배수를 쓴다. 장비나 COMSOL 로 옮길 때는 이 값만 다시 맞추거나
@@ -165,6 +185,7 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
     tgt = sorted(targets); phe = sorted(phi_events, key=lambda x: x[0])
     n_steps = int(round(T_end / s.dt))
     every_P, every_k, every_m = (int(round(x / s.dt)) for x in (s.T_P, s.T_k, s.T_meas))
+    every_d = int(round(s.T_delay / s.dt))   # 센서 지연 (부분 시간 수)
     next_k = every_k                    # k 채널 다음 갱신 (입력을 크게 옮기면 T_k 뒤로 미룸: 정합기가 자리 잡은 뒤 측정)
     for i in range(n_steps + 1):
         t = i * s.dt
@@ -202,16 +223,17 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
                        ("r_n", np.exp(r[0])), ("r_rho", np.exp(r[1]))):
             getattr(run, key).append(v)
         # ---- 센서
-        report = bool(i and i % every_m == 0)
+        j = i - every_d                      # 이번 보고가 담는 창의 끝 (지연만큼 앞)
+        report = bool(j >= every_m and j % every_m == 0)
         if report:
-            m = np.mean(window[-every_m:], axis=0) + rng.normal(0.0, s.noise, 2)
+            m = np.mean(window[j - every_m + 1:j + 1], axis=0) + rng.normal(0.0, s.noise, 2)
         # ---- 운전 시작 식별: 두 루프를 멈추고 기준 → 계단 → 기준 (docs/39)
         if id_active:
             if not idn["on"]:                           # 식별 시작: 지금 입력을 기준으로 잡는다
                 idn["on"], idn["base"], idn["t0"] = True, (P, k_set), t
                 run.events.append((t, "식별 시작"))
             ph = idn["phase"]
-            if report and t - s.T_meas >= idn["t0"] + (s.ident_settle if ph else 0.0) - 1e-9:
+            if report and t - s.T_delay - s.T_meas >= idn["t0"] + (s.ident_settle if ph else 0.0) - 1e-9:
                 idn["m"][ph].append(m.copy())
             if len(idn["m"][ph]) >= s.ident_n:
                 if ph == 0:
