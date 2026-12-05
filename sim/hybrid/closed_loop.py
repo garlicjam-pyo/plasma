@@ -57,6 +57,11 @@ class LoopSettings:
     ident_z: float = 2.0        # 상한 배수 (한쪽 97.7 %)
     ident_range: tuple = (0.2, 10.0)   # λ̂ 허용 범위
     ident_start: float = 0.0    # 식별을 시작하는 시각 [s]. 그 전에는 사전 이득(λ̂ = lam_hat0)으로 루프를 돌린다 (docs/43)
+    # 구동부 시간 처리 (docs/47)
+    lag_exact: bool = False     # False: 명령이 바뀐 시각에 전류비를 한 간격(dt) 먼저 옮기고 출력을 기록한다 (문서 30–46 의 순서)
+                                # True : 시각 t 의 출력을 그 시각의 실제 전류비로 계산한다 (명령이 방금 바뀌었으면 아직 옛 값)
+    sync_P: bool = False        # True: 전류비와 짝지어 내는 전력 이동(목표 변경, k 채널, 식별 계단)을 정합기와 같은 1차 지연으로 늦춘다
+    tau_sync: float = 0.3       # 제어기가 아는 정합기 시정수 [s] (sync_P 에서 전력 명령을 늦추는 데 쓴다)
 
 
 DOC30 = LoopSettings(alpha_n=0.95, alpha_rho=0.66, ident=False)   # 문서 30 설계값 (문서 30–38 재현용)
@@ -68,6 +73,14 @@ DOC30 = LoopSettings(alpha_n=0.95, alpha_rho=0.66, ident=False)   # 문서 30 �
 # 문서 39–41 스크립트는 LoopSettings() 기본값(잡음 1 %, 1 s 센서)을 그대로 쓴다. 그 결과를 다시 만들 때는 기본값을 쓴다.
 #   식별 시작 4 s: 첫 웨이퍼 외란을 루프가 먼저 지운 뒤(k 갱신 두 번) 잰다. 루프를 멈춘 식별 동안 외란이 쌓이지 않게 한다
 IDEAL = LoopSettings(noise=0.0, T_meas=0.25, T_P=0.25, T_k=2.0, ident_n=1, ident_delta=0.01, ident_start=4.0)
+
+# 문서 47 설계값: IDEAL 에 전력 동기화를 넣고, 구동부 시간 처리를 정확한 순서와 0.05 s 간격으로 한다.
+#   전력 동기화: 전류비와 짝지어 내는 전력 이동(목표 변경, k 채널, 식별 계단)을 정합기 시정수(0.3 s)의 1차 지연으로 내보낸다.
+#               전력만 먼저 움직여 유지 대상이 순간적으로 밀리는 것을 막는다. n̄ 을 직접 고치는 P_tot 채널 보정은 늦추지 않는다.
+#   0.05 s 간격: 센서 평균 창(0.25 s)에 표본이 다섯 개 들어간다 (0.25 s 간격에서는 표본 하나라 평균이 아니라 순간값이 된다).
+# 문서 30–46 의 표와 그림을 다시 만들 때는 IDEAL 을 쓴다. 두 설정의 로트 판정 차이는 docs/47 의 수렴 시험에 있다.
+IDEAL47 = replace(IDEAL, sync_P=True, lag_exact=True, dt=0.05)
+
 
 def sensor_settings(noise: float, T_meas: float, T_delay: float = 0.0, wait: bool = True,
                     base: LoopSettings = IDEAL) -> LoopSettings:
@@ -187,8 +200,13 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
     every_P, every_k, every_m = (int(round(x / s.dt)) for x in (s.T_P, s.T_k, s.T_meas))
     every_d = int(round(s.T_delay / s.dt))   # 센서 지연 (부분 시간 수)
     next_k = every_k                    # k 채널 다음 갱신 (입력을 크게 옮기면 T_k 뒤로 미룸: 정합기가 자리 잡은 뒤 측정)
+    lagP, f_prev = 0.0, f0              # lagP: 짝지은 전력 이동 가운데 아직 내보내지 않은 몫 (ln). 실제 전력 = P · exp(lagP)
+    a_m, a_s = 1 - np.exp(-s.dt / s.tau_m), np.exp(-s.dt / s.tau_sync)
     for i in range(n_steps + 1):
         t = i * s.dt
+        if s.lag_exact and i:           # 지난 간격 동안 구동부가 움직인 만큼 (명령은 간격 동안 그대로)
+            k_act += (k_set * np.exp(f_prev[1]) - k_act) * a_m
+            lagP *= a_s
         # ---- 운전점 층: 위상 구간 바꾸기 (사건)
         while phe and phe[0][0] <= t + 1e-9:
             _, phi, ff = phe.pop(0)
@@ -209,13 +227,18 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
             r[1] = np.log(rho_t)
             if not opt or opt[0]:                    # (시각, ρ, False) 이면 운전점 층이 이미 입력을 옮겼으므로 생략
                 du = np.linalg.solve(K, np.array([s.alpha_n * dr[0], s.alpha_rho * dr[1] / lam_hat]))
-                P, k_set = _clip(P * np.exp(du[0]), k_set * np.exp(du[1]), s)
+                P_new, k_set = _clip(P * np.exp(du[0]), k_set * np.exp(du[1]), s)
+                lagP += np.log(P / P_new) if s.sync_P else 0.0
+                P = P_new
             pend, next_k = None, i + every_k
             run.events.append((t, f"ρ 목표 {rho_t:.2f}"))
         # ---- 플랜트 (구동부 지연 → 정상상태 플라즈마). 피드포워드는 되먹임 상태 위에 얹는다
         f = np.asarray(ff(t)) if ff else np.zeros(2)
-        P_out, k_tgt = P * np.exp(f[0]), k_set * np.exp(f[1])
-        k_act += (k_tgt - k_act) * (1 - np.exp(-s.dt / s.tau_m)) if i else 0.0
+        k_tgt = k_set * np.exp(f[1])
+        if i and not s.lag_exact:
+            k_act += (k_tgt - k_act) * a_m
+            lagP *= a_s
+        P_out, f_prev = P * np.exp(f[0] + lagP), f
         sol = _evaluate(plant, P_out * (eta(t) if eta else 1.0), k_act, phi, dist(t) if dist else {}, sol.state)
         y = np.log([sol.metrics.n_bar, sol.metrics.rho])
         window.append(y)
@@ -240,9 +263,11 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
                     du = np.linalg.solve(K, np.array([0.0, s.ident_delta]))
                     P_new, k_new = _clip(P * np.exp(du[0]), k_set * np.exp(du[1]), s)
                     idn["pred"] = float((K @ np.log([P_new / P, k_new / k_set]))[1])
+                    lagP += np.log(P / P_new) if s.sync_P else 0.0
                     P, k_set = P_new, k_new
                     run.events.append((t, "식별 계단"))
                 elif ph == 1:
+                    lagP += np.log(P / idn["base"][0]) if s.sync_P else 0.0
                     P, k_set = idn["base"]
                     run.events.append((t, "식별 되돌림"))
                 else:
@@ -282,6 +307,7 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
             du = np.linalg.solve(K, np.array([0.0, v / lam_hat]))
             P_new, k_new = _clip(P * np.exp(du[0]), k_set * np.exp(du[1]), s)
             pend = (m[1], float((K @ np.log([P_new / P, k_new / k_set]))[1]))
+            lagP += np.log(P / P_new) if s.sync_P else 0.0
             P, k_set = P_new, k_new
             e_prev[1] = e[1]
             # 신뢰 영역을 벗어나면 그 점에서 K̂ 를 다시 구함

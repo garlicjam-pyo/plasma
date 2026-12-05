@@ -151,17 +151,18 @@ def _seed_job(args):
     g, sg, tm, dl, mode = args
     c = R44._setup()
     pl = R44.LinearPlant(c["tab"].K(P0, K0), *R44.GAINS[g], c["sur"], c["seas"])
-    d1, dl_, fail1, fail_late = [], [], 0, 0
+    d1, dl_, fail1, fail_late, fail_lot = [], [], 0, 0, 0
     for seed in range(N_SEEDS):
         s = replace(sensor_settings(sg, tm, dl * tm), seed=seed + 1)
         ws = lot.run_lot(pl, R44.SC, mode, c["tab"], c["sens"], P0, K0, s=s, keep_trace=False)["wafers"]
         d1.append((ws[0]["D_n"], ws[0]["D_rho"]))
         fail1 += int(not ws[0]["pass_spec"]); fail_late += sum(not w["pass_spec"] for w in ws[1:])
+        fail_lot += int(any(not w["pass_spec"] for w in ws))          # 규격 밖 웨이퍼가 하나라도 나온 로트 (중복 없이)
         dl_.append(max(max(w["D_n"] / lot.SPEC["n"], w["D_rho"] / lot.SPEC["rho"]) for w in ws[1:]))
     d1 = np.array(d1) * 100
     return [g, sg, tm, dl, mode, N_SEEDS, fail1, fail_late, round(float(np.percentile(d1[:, 1], 50)), 3),
             round(float(np.percentile(d1[:, 1], 95)), 3), round(float(d1[:, 1].max()), 3), round(float(d1[:, 0].max()), 3),
-            round(float(max(dl_)), 3)]
+            round(float(max(dl_)), 3), fail_lot]
 
 
 def seeds() -> None:
@@ -172,7 +173,7 @@ def seeds() -> None:
     export.write_csv(OUT / "seeds200.csv",
                      ["이득", "잡음 σ", "보고 주기 [s]", "지연 [주기]", "구성", "시드 수", "1번 웨이퍼 규격 밖 (로트 수)",
                       "2–25번 규격 밖 (웨이퍼 수)", "1번 D_ρ 중앙값 [%]", "1번 D_ρ 95 % [%]", "1번 D_ρ 최대 [%]", "1번 D_n̄ 최대 [%]",
-                      "2–25번 최악 D ÷ 규격"], rows)
+                      "2–25번 최악 D ÷ 규격", "규격 밖 웨이퍼가 나온 로트 수"], rows)
 
 
 def map200() -> None:
@@ -187,7 +188,7 @@ def map200() -> None:
     export.write_csv(OUT / "seeds_map200.csv",
                      ["이득", "잡음 σ", "보고 주기 [s]", "지연 [주기]", "구성", "시드 수", "1번 웨이퍼 규격 밖 (로트 수)",
                       "2–25번 규격 밖 (웨이퍼 수)", "1번 D_ρ 중앙값 [%]", "1번 D_ρ 95 % [%]", "1번 D_ρ 최대 [%]", "1번 D_n̄ 최대 [%]",
-                      "2–25번 최악 D ÷ 규격"], rows)
+                      "2–25번 최악 D ÷ 규격", "규격 밖 웨이퍼가 나온 로트 수"], rows)
 
 
 # ---------------------------------------------------------------- 4. 제어량(밀도)과 공정량(이온 선속)
@@ -277,8 +278,7 @@ def plot() -> None:
             for b_, sg in enumerate(noises):
                 r = next(x for x in rows if x["이득"] == g and float(x["잡음 σ"]) == sg
                          and float(x["보고 주기 [s]"]) == tm and int(x["지연 [주기]"]) == dl)
-                # 로트 단위 실패 수의 상한: 1번 웨이퍼 실패 로트 + 뒤 웨이퍼 실패 수
-                Z[a_, b_] = min(N_SEEDS, int(r["1번 웨이퍼 규격 밖 (로트 수)"]) + int(r["2–25번 규격 밖 (웨이퍼 수)"]))
+                Z[a_, b_] = int(r["규격 밖 웨이퍼가 나온 로트 수"])     # 중복 없이 센 로트 수 (docs/47 에서 바로잡음)
         ax.imshow(Z, cmap=cmap, norm=norm, aspect="auto"); ax.grid(False)
         for a_ in range(Z.shape[0]):
             for b_ in range(Z.shape[1]):
