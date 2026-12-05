@@ -16,6 +16,7 @@
                          λ̂ = Δln ρ 측정/δ 의 보수적 상한(+ z σ)을 정한다. 이중 계단이라 느린 드리프트가 지워진다.
                          상한을 쓰므로 실제 이득을 작게 볼 확률이 z = 2 에서 약 2 % 이고, 그러면 g λ/λ̂ ≤ g 로 넘침이 없다.
 설정값 (팀 결정 2026-12-05, docs/39): α_ρ 0.5, α_n 0.65, 시작 식별 사용. 문서 30 의 값은 DOC30 에 남긴다.
+제어기 모델 (docs/41): K̂ 는 controller_model(cfg) (전자 열전도 κ × 0.1 보정 모델)에서 구한다. 플랜트 기본값은 κ × 1.
 """
 from __future__ import annotations
 
@@ -57,6 +58,16 @@ class LoopSettings:
 
 
 DOC30 = LoopSettings(alpha_n=0.95, alpha_rho=0.66, ident=False)   # 문서 30 설계값 (문서 30–38 재현용)
+
+# 제어기 모델(K̂)의 보정층 (docs/41). 물리 기본 모델(κ × 1, 교재 유체 닫힘)은 그대로 두고, 제어기가 이득을 구할 때만
+# 실측(Kim 2013 직접 구동, Lee 2013)을 재현한 전자 열전도 배수를 쓴다. 장비나 COMSOL 로 옮길 때는 이 값만 다시 맞추거나
+# simulate(K_hat=...) 로 외부 이득 행렬을 직접 준다. 시작 식별(LoopSettings.ident)은 어느 쪽이든 그대로 쓴다.
+CTRL_KAPPA = 0.1
+
+
+def controller_model(cfg: Config | None = None, kappa_scale: float = CTRL_KAPPA) -> Config:
+    """제어기가 K̂ 를 구할 때 쓰는 보정 모델. cfg 의 형상·운전 조건은 그대로 두고 전자 열전도 배수만 바꾼다 (docs/41)."""
+    return (cfg or Config()).with_num(kappa_scale=kappa_scale)
 
 
 @dataclass
