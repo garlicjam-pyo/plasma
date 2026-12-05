@@ -4,6 +4,7 @@
     python sim/run_lot43.py step       # 1단계 회귀: ρ 목표 계단, 물리 플랜트 다섯 개 × (실행 중 재선형화 / K̂ 표) (약 6분)
     python sim/run_lot43.py bigstep    # 1단계 회귀: 큰 계단(K̂ 를 다시 읽는 경우), 플랜트 두 개 (약 3분)
     python sim/run_lot43.py sweep      # 공정 단계 길이·이송 시간·플랜트·제어 구성 훑기 (대리 모델, 약 2분)
+    python sim/run_lot43.py pressure   # 5단계: 압력 외란 로트 (대리 모델, 약 3분)
     python sim/run_lot43.py validate   # 대표 로트 하나를 직접 풀이로 다시 돌려 대리 모델과 대조 (약 7분)
     python sim/run_lot43.py plot
 
@@ -231,6 +232,58 @@ def validate(T_p: float = 30.0, ks: float = 1.0, mode: str = "전체 (FF + 식�
                       "D_ρ 직접 [%]", "최대 ρ 대리 [%]", "최대 ρ 직접 [%]"], rows)
 
 
+# ---------------------------------------------------------------- 5단계: 압력 외란
+P_SCEN = {
+    # 이름: (Scenario 덮어쓰기, 압력 효과 배율)
+    "압력 계단 ±10 %": (dict(p_step=0.10, dist_scale=0.0), 1.0),
+    "압력 계단 ±10 %, 효과 ×2.5": (dict(p_step=0.10, dist_scale=0.0), 2.5),
+    "압력 드리프트 ±5 %": (dict(p_drift=0.05, dist_scale=0.0), 1.0),
+    "압력 드리프트 ±5 %, 효과 ×2.5": (dict(p_drift=0.05, dist_scale=0.0), 2.5),
+    "첫 웨이퍼 + 계단 ±10 % + 드리프트 ±5 %": (dict(p_step=0.10, p_drift=0.05), 1.0),
+}
+P_MODES = ("레시피 고정", "되먹임", "전체 (FF + 식별 + 되먹임)")
+
+
+def _p_job(args):
+    name, T_p, ks = args
+    tab, surs = load_all()
+    over, ps = P_SCEN[name]
+    sc = replace(lot.Scenario(T_p=T_p), **over)
+    sens = sens_for(sc)
+    plant = surs[ks].with_p_scale(ps)
+    rows, waf, tr = [], [], []
+    for mode in P_MODES:
+        r = lot.run_lot(plant, sc, mode, tab, sens, P0, K0, keep_trace=True)
+        ws = r["wafers"]
+        rows.append([name, T_p, ks, mode, r["n_fail"], r["n_fail_target"], round(100 * r["worst_D_n"], 3),
+                     round(100 * r["worst_D_rho"], 3), round(100 * max(w["max_n"] for w in ws), 3),
+                     round(100 * max(w["max_rho"] for w in ws), 3), round(sum(w["out_n_s"] for w in ws), 2),
+                     round(sum(w["out_rho_s"] for w in ws), 2)])
+        for w in ws:
+            waf.append([name, T_p, ks, mode, w["wafer"], round(100 * w["D_n"], 4), round(100 * w["D_rho"], 4),
+                        round(100 * w["mean_n"], 4), round(100 * w["mean_rho"], 4), int(w["pass_spec"])])
+        if ks == 0.1 and T_p == 30.0:
+            tr += [[name, mode, round(t, 2), wi, round(100 * a, 4), round(100 * b, 4)] for t, wi, a, b, _, _ in r["trace"]
+                   if wi <= 2]
+    print(name, T_p, ks, [(x[3][:6], x[4], x[6], x[7]) for x in rows], flush=True)
+    return rows, waf, tr
+
+
+def pressure() -> None:
+    jobs = [(nm, tp, ks) for nm in P_SCEN for tp in (30.0, 90.0) for ks in PLANTS]
+    with ProcessPoolExecutor(2) as ex:
+        res = list(ex.map(_p_job, jobs))
+    export.write_csv(OUT / "pressure.csv",
+                     ["시나리오", "공정 T_p [s]", "플랜트 κ", "제어 구성", "규격 밖 웨이퍼", "설계 목표 밖 웨이퍼", "최악 D_n̄ [%]",
+                      "최악 D_ρ [%]", "최대 순간 n̄ [%]", "최대 순간 ρ [%]", "n̄ ±1 % 밖 합계 [s]", "ρ ±2 % 밖 합계 [s]"],
+                     [r for rows, _, _ in res for r in rows])
+    export.write_csv(OUT / "pressure_wafers.csv",
+                     ["시나리오", "공정 T_p [s]", "플랜트 κ", "제어 구성", "웨이퍼", "D_n̄ [%]", "D_ρ [%]", "평균 n̄ 오차 [%]",
+                      "평균 ρ 오차 [%]", "규격 통과"], [w for _, waf, _ in res for w in waf])
+    export.write_csv(OUT / "pressure_traces.csv", ["시나리오", "제어 구성", "로트 시각 [s]", "웨이퍼", "n̄ 오차 [%]", "ρ 오차 [%]"],
+                     [x for _, _, tr in res for x in tr])
+
+
 # ---------------------------------------------------------------- 그림
 def _read(name: str) -> list:
     import csv
@@ -363,6 +416,41 @@ def plot(T_p_main: float = 30.0) -> None:
     axs[0].legend(frameon=False, fontsize=7.5, title="총전력", title_fontsize=7.5)
     fig.savefig(OUT / "lot43_ktable.png", dpi=150)
     plt.close(fig)
+
+    # ---- 그림 5: 압력 외란 (5단계)
+    pw = _read("pressure_wafers.csv"); pt = _read("pressure_traces.csv")
+    fig, axs = plt.subplots(2, 2, figsize=(7.2, 6.0), constrained_layout=True)
+    scen_d = "압력 드리프트 ±5 %, 효과 ×2.5"
+    for j, (key, spec, ttl) in enumerate((("D_n̄ [%]", 1.0, "평균 밀도"), ("D_ρ [%]", 2.0, "밀도비"))):
+        ax = axs[0, j]
+        for mode in COL:
+            rows = [r for r in pw if r["시나리오"] == scen_d and r["제어 구성"] == mode and float(r["플랜트 κ"]) == 0.1
+                    and float(r["공정 T_p [s]"]) == 30.0]
+            ax.plot([int(r["웨이퍼"]) for r in rows], [max(float(r[key]), FLOOR) for r in rows], marker="s", ms=3.5, lw=0.9,
+                    color=COL[mode], label=LAB[mode])
+        ax.axhline(spec, color=INK, lw=1.0); ax.axhline(spec / 2, color=INK, lw=0.8, ls="--")
+        ax.text(8, spec * 1.1, "규격", va="bottom", ha="center", fontsize=8)
+        ax.text(8, spec / 2 / 1.1, "설계 목표", va="top", ha="center", fontsize=8)
+        ax.set_yscale("log"); ax.set_ylim(1e-3, 300); ax.set_xlim(0.5, 25.5)
+        ax.set(xlabel="로트 안 웨이퍼 순서", ylabel=f"웨이퍼 도즈 오차 {key.split()[0]} [%]",
+               title=f"({'ab'[j]}) {ttl}: 느린 압력 드리프트")
+    axs[0, 0].legend(frameon=False, fontsize=7.5, loc="upper left")
+    scen_s = "압력 계단 ±10 %, 효과 ×2.5"
+    for j, (key, band, ttl) in enumerate((("n̄ 오차 [%]", 1.0, "평균 밀도"), ("ρ 오차 [%]", 2.0, "밀도비"))):
+        ax = axs[1, j]
+        for mode in COL:
+            for wi in ("1", "2"):
+                rows = [r for r in pt if r["시나리오"] == scen_s and r["제어 구성"] == mode and r["웨이퍼"] == wi]
+                ax.plot([float(r["로트 시각 [s]"]) for r in rows], [float(r[key]) for r in rows], color=COL[mode], lw=1.3,
+                        label=LAB[mode] if wi == "1" else None)
+        ax.axhspan(-band, band, color=MUTED, alpha=0.12, lw=0); ax.axhline(0, color=MUTED, lw=0.7)
+        ax.axvspan(30.0, 110.0, color=MUTED, alpha=0.06, lw=0)
+        ax.text(70.0, ax.get_ylim()[1] * 0.92, "플라즈마 끔 (이송)", ha="center", va="top", fontsize=7.5, color=MUTED)
+        ax.set_xticks([0, 20, 40, 60, 80, 100, 120])
+        ax.set(xlabel="로트 시각 [s] (웨이퍼 1·2)", ylabel=key, xlim=(0, 140),
+               title=f"({'cd'[j]}) {ttl}: 웨이퍼 시작 압력 계단")
+    fig.savefig(OUT / "lot43_pressure.png", dpi=150)
+    plt.close(fig)
     print("저장:", OUT)
 
 
@@ -379,6 +467,8 @@ if __name__ == "__main__":
         bigstep()
     if cmd == "main":
         main_lot(float(sys.argv[2]) if len(sys.argv) > 2 else 60.0)
+    if cmd == "pressure":
+        pressure()
     if cmd == "plot":
         plot(float(sys.argv[2]) if len(sys.argv) > 2 else 30.0)
     if cmd == "validate":
