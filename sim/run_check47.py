@@ -31,7 +31,7 @@ from hybrid.closed_loop import IDEAL, sensor_settings  # noqa: E402
 
 from figroot import fig_root  # noqa: E402
 OUT = fig_root(Path(__file__).resolve().parent.parent) / "check47"
-P0, K0 = 300.0, 1.0
+P0, K0 = 250.0, 1.0                     # 기준점 (Lee 2013 운전점, 문서 48. 문서 25–47 은 300 W)
 
 
 def dt() -> None:

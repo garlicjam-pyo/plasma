@@ -151,8 +151,8 @@ MODES = {
 }
 
 
-def run_lot(plant, sc: Scenario, mode: str, K_table, sens: dict | None = None, P0: float = 300.0, k0: float = 1.0,
-            s: LoopSettings = IDEAL, x_hat0=None, keep_trace: bool = True) -> dict:
+def run_lot(plant, sc: Scenario, mode: str, K_table, sens: dict | None = None, P0: float = 250.0, k0: float = 1.0,
+            s: LoopSettings = IDEAL, x_hat0=None, keep_trace: bool = True, sensor=None) -> dict:
     """로트 하나. plant 는 함수 (P, k, φ, **dist) → (n̄, ρ) (대리 모델) 또는 Config (직접 풀이)."""
     fb, use_T, use_R, ident = MODES[mode]
     dist = Disturbance(sc)
@@ -177,7 +177,7 @@ def run_lot(plant, sc: Scenario, mode: str, K_table, sens: dict | None = None, P
         # 웨이퍼마다 다른 잡음 난수 (잡음 0 인 이상 진단 설정에서는 결과가 같다)
         si = replace(s, integral=fb, ident=(ident and i == 0), seed=s.seed * 1000 + i)
         run = simulate(plant, None, [], sc.T_p, si, dist=d_fn, ff=f_fn, r0=tuple(y_star), K_table=K_table,
-                       start=(P, k, 0.0), lam_hat0=lam)
+                       start=(P, k, 0.0), lam_hat0=lam, sensor=sensor)
         if i == 0 and run.ident:
             ident_info = dict(run.ident)
         P, k, lam = run.final["P"], run.final["k_set"], run.final["lam_hat"]

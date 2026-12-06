@@ -14,7 +14,7 @@
 
 문서 47에서 바꾼 것: (1) 시간 처리를 정확한 순서·0.05 s 간격으로 (IDEAL47). 문서 46의 0.25 s 계산은 명령이 바뀐 순간의 최대 이동을 놓쳤다.
 (2) 전력 동기화가 있을 때와 없을 때를 함께 계산. (3) 평균 유지의 '유지 대상' 열이 가장자리를 가리키던 것을 웨이퍼 평균으로.
-K̂_a 는 기준점(300 W, k = 1)에서 한 번 구한 행렬을 끝까지 쓴다 (운전점별 표는 평균 밀도·밀도비용만 있다).
+K̂_a 는 기준점(250 W, k = 1)에서 한 번 구한 행렬을 끝까지 쓴다 (운전점별 표는 평균 밀도·밀도비용만 있다).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ from run_review31 import jacobian  # noqa: E402
 
 from figroot import fig_root  # noqa: E402
 OUT = fig_root(Path(__file__).resolve().parent.parent) / "zone46"
-P0, K0 = 300.0, 1.0
+P0, K0 = 250.0, 1.0                     # 기준점 (Lee 2013 운전점, 문서 48. 문서 25–47 은 300 W)
 ROWS = {"평균 유지": 0, "가장자리 유지": 3, "중앙 유지": 2}       # jacobian() 의 행: n̄, ρ, n_c, n_edge
 PLANTS = (1.0, 0.1, 0.01)
 K_RANGE, P_RANGE = IDEAL.k_range, IDEAL.P_range
@@ -102,19 +102,28 @@ HELD = {"평균 유지": 2, "가장자리 유지": 1, "중앙 유지": 0}       
 MOVED = {"평균 유지": 0, "가장자리 유지": 0, "중앙 유지": 1}       # 옮기는 쪽 (평균 유지에서는 중앙을 본다)
 
 
-def loop_run(hold: str, ks: float, s=IDEAL47):
-    """폐루프 한 번. 돌려주는 것: 시각 t, 영역별 변화 dz [%] (열: 중앙, 가장자리, 평균, 밀도비; 목표 계단 직전 대비), run, 계단 시각."""
+def loop_run(hold: str, ks: float, s=IDEAL47, sensor=None):
+    """폐루프 한 번. 돌려주는 것: 시각 t, 영역별 변화 dz [%] (열: 중앙, 가장자리, 평균, 밀도비; 목표 계단 직전 대비), run, 계단 시각.
+
+    sensor: hybrid.sensor.Sensor (진단 1 cm, 목표 기판면). 주면 제어기는 1 cm 측정값에 비를 곱한 추정값을 보고,
+    dz 는 기판면 참값이다. 비는 영역별(중앙·가장자리·평균·밀도비)로 쓴다."""
     cfg = Config().with_op(P_tot=P0, k=K0)
     _, J5 = jacobian(controller_model(cfg))
-    K_hat = np.array([J5[ROWS[hold]], J5[1]])              # (ln a, ln ρ). 기준점(300 W, k = 1) 한 곳의 행렬을 끝까지 쓴다
+    K_hat = np.array([J5[ROWS[hold]], J5[1]])              # (ln a, ln ρ). 기준점(250 W, k = 1) 한 곳의 행렬을 끝까지 쓴다
     plant = cfg.with_num(kappa_scale=ks)
     st = {"state": None, "log": []}
+    col = {"평균 유지": 2, "가장자리 유지": 1, "중앙 유지": 0}[hold]
 
     def f(P, k, phi, **d):
         sol = solve_point(plant.with_op(P_tot=P, k=k, phi=phi, **d), guess=st["state"])
         st["state"] = sol.state
         z = _zones(sol); st["log"].append(z)
-        return float({"평균 유지": z[2], "가장자리 유지": z[1], "중앙 유지": z[0]}[hold]), float(z[3])
+        if sensor is None or sensor.mode == "기판면":
+            return float(z[col]), float(z[3])
+        from hybrid.sensor import measured_zones
+        p = d.get("p_mtorr", sensor.p0)
+        est = np.log(measured_zones(sol)) + sensor.assumed(sensor.p0 if sensor.mode == "고정 비" else p, k, slice(0, 4))
+        return float(np.exp(est[col])), float(np.exp(est[3]))
 
     rho0 = solve_point(plant).metrics.rho
     sign = -1.0 if hold == "중앙 유지" else 1.0            # 중앙 유지: ρ 를 내려 가장자리를 +5 %

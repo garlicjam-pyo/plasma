@@ -31,22 +31,25 @@ class Geometry:
     (팀 결정 2026-12-06, docs/48). 반지름은 안지름 56.5 cm 의 절반인 28.25 cm, 높이는 챔버 길이 19 cm 가 아니라
     창에서 측정 기판(웨이퍼 면)까지의 약 9.5 cm 다. 문서 34 5.2절에서 Lee 측정 분포가 이 높이에서 맞았다.
     그 전(문서 25–47)의 기준 형상은 Zhao 등(2026)의 R 21 cm, L 6 cm 였다.
-    코일 배치는 1차 결정보고서 그대로(안쪽 7–9 cm 띠, 바깥쪽 15–16 cm 띠)다.
+    코일과 창도 Lee 장비를 따른다: 반지름 7 cm·14 cm 한 턴씩, 석영 창 2 cm (팀 결정 2026-12-06 두 번째).
+    문서 25–47 과 문서 48 첫 계산의 코일은 1차 결정보고서의 두 턴 띠(7.5·8.5 cm, 15.25·15.75 cm), 창 1.5 cm 였다.
+    밀도는 기판면(z_w = 0, Bohm 경계의 쉬스 끝 밀도)에서 본다. Lee 의 웨이퍼형 탐침이 기판면에서 재므로 같게 맞췄다.
+    문서 25–47 은 웨이퍼 위 1 cm 에서 봤다.
     """
     R: float = 0.2825               # 챔버(플라즈마) 반지름 [m] (Lee 2013. 문서 25–47 은 0.21)
     L: float = 0.095                # 플라즈마 높이 = 웨이퍼–창 간격 [m] (Lee 2013 창–기판. 문서 25–47 은 0.06)
-    window: float = 0.015           # 유전체 창 두께 [m]
+    window: float = 0.02            # 유전체 창 두께 [m] (Lee 2013 석영 창. 문서 25–47 은 0.015)
     coil_gap: float = 0.005         # 창 윗면에서 코일 중심까지 높이 [m]
     top_gap: float = 0.06           # 코일 위쪽 금속 덮개까지 거리 [m]
     R_shield: float = 0.0           # 창 위쪽(코일 영역) 금속 차폐의 반지름 [m]. R 이하이면 측벽이 r = R 로 그대로 올라간다
-    r_in: Tuple[float, ...] = (0.075, 0.085)      # 안쪽 코일 각 턴의 반지름 [m]
-    r_out: Tuple[float, ...] = (0.1525, 0.1575)   # 바깥쪽 코일 각 턴의 반지름 [m]
+    r_in: Tuple[float, ...] = (0.07,)             # 안쪽 코일 각 턴의 반지름 [m] (Lee 2013. 문서 25–47 은 (0.075, 0.085))
+    r_out: Tuple[float, ...] = (0.14,)            # 바깥쪽 코일 각 턴의 반지름 [m] (Lee 2013. 문서 25–47 은 (0.1525, 0.1575))
     # 평가 영역 (발표 덱 2·12쪽): 중앙 0–5 cm, 가장자리 12–14.5 cm
     r_c: float = 0.05               # 중앙 영역 바깥 경계 [m]
     r_1: float = 0.12               # 가장자리 고리 안쪽 경계 [m]
     r_2: float = 0.145              # 가장자리 고리 바깥쪽 경계 [m]
     R_w: float = 0.15               # 웨이퍼 관측면 평가 반지름 [m]
-    z_w: float = 0.01               # 관측 높이 (웨이퍼 위) [m]
+    z_w: float = 0.0                # 관측 높이 (웨이퍼 위) [m]. 0 이면 기판면 (문서 25–47 은 0.01)
 
     @property
     def z_coil(self) -> float:
@@ -65,13 +68,13 @@ class Operating:
     p_mtorr: float = 10.0           # 기체 압력 [mTorr]
     T_gas: float = 300.0            # 중성 기체(=이온) 온도 [K]
     freq: float = 13.56e6           # RF 주파수 [Hz]
-    P_tot: float = 300.0            # 총 공급 전력 [W]
+    P_tot: float = 250.0            # 총 공급 전력 [W] (Lee 2013 운전점. 문서 25–47 은 300)
     k: float = 1.0                  # 전류 크기비 |I_out| / |I_in|
     phi: float = 0.0                # 전류 위상차 [rad]
     coil_mode: str = "dual"         # "dual" | "single_series" | "single_inner"
     eta_match: float = 1.0          # 정합기·배선 효율 (P_port = eta_match · P_tot)
-    R_coil_in: float = 0.10         # 안쪽 코일 직렬 저항 [Ω]
-    R_coil_out: float = 0.15        # 바깥쪽 코일 직렬 저항 [Ω]
+    R_coil_in: float = 0.025        # 안쪽 코일 직렬 저항 [Ω] (Lee 2013 R1. 문서 25–47 은 0.10)
+    R_coil_out: float = 0.0533      # 바깥쪽 코일 직렬 저항 [Ω] (Lee 2013 R2. 문서 25–47 은 0.15)
     # ---- 벽 상태 (docs/37). 기본값이면 이전 결과와 같다.
     T_wall: Optional[float] = None  # 벽 온도 센서 값 [K]. None 이면 T_gas 를 그대로 기체 온도로 쓴다
     T_wall_ref: float = 330.0       # 길든(정상) 상태의 벽 온도 [K]. 이때 기체 온도가 T_gas 가 된다
@@ -114,7 +117,7 @@ class Operating:
 @dataclass(frozen=True)
 class Numerics:
     """격자와 반복 옵션."""
-    Nr: int = 81                    # 반경 방향 셀 수 (전자기장·수송 공통). 셀 3.5 mm (문서 25–47 은 R 21 cm 에 60)
+    Nr: int = 88                    # 반경 방향 셀 수 (전자기장·수송 공통). 셀 3.2 mm (문서 25–47 은 R 21 cm 에 60)
     Nz_plasma: int = 24             # 플라즈마 영역 z 셀 수 (전자기장만 사용). 셀 4.0 mm (문서 25–47 은 L 6 cm 에 2.5 mm)
     Nz_upper: int = 32              # 창 + 코일 + 위쪽 공간 z 셀 수
     transport: str = "radial_1d"    # 수송 모델: "radial_1d"(z 적분 반경 1D) | "full_2d"(검증용 (r, z) 2D)

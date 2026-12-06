@@ -185,7 +185,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=["point", "jacobian", "iso", "map", "timing", "check", "validate2d", "margin", "compare", "all"])
     ap.add_argument("file", nargs="?", help="compare 에서 읽을 외부 결과 파일 (열: r, 값 또는 r, z, 값)")
-    ap.add_argument("--P", type=float, default=300.0, help="총 공급 전력 [W]")
+    ap.add_argument("--P", type=float, default=250.0, help="총 공급 전력 [W] (문서 25–47 은 300)")
     ap.add_argument("--k", type=float, default=1.0, help="전류 크기비")
     ap.add_argument("--phi", type=float, default=0.0, help="위상차 [deg]")
     ap.add_argument("--p", type=float, default=10.0, help="압력 [mTorr]")

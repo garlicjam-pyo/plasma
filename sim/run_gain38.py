@@ -61,7 +61,7 @@ def read_csv(path: Path) -> list[dict]:
 
 # ----------------------------------------------------------------------------- Park 2017
 def park_config(turns=(0.045, 0.060), R_coil=0.23) -> Config:
-    cfg = Config().with_geom(R=0.13, L=0.11, r_in=turns, r_out=(0.12,), r_c=0.03, r_1=0.10, r_2=0.12,
+    cfg = Config().with_geom(R=0.13, L=0.11, window=0.015, r_in=turns, r_out=(0.12,), r_c=0.03, r_1=0.10, r_2=0.12,
                              R_w=0.12, z_w=Z_PARK)
     return cfg.with_op(coil_mode="single_inner", R_coil_in=R_coil, R_coil_out=0.0, k=0.0)
 

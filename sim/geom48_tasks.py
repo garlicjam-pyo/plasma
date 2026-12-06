@@ -5,7 +5,8 @@
     PLASMA_FIG_SUB=geom48 python sim/geom48_tasks.py height     # 반지름 28.25 cm 에서 높이 6·9.5·19 cm 비교 (높이 결정의 근거)
     PLASMA_FIG_SUB=geom48 python sim/geom48_tasks.py all
 
-결과: figures/hybrid/geom48/tasks/. 같은 계산을 문서 25–47 형상(R 21 cm, L 6 cm)으로도 해서 나란히 적는다.
+결과: figures/hybrid/geom48/tasks/. 같은 계산을 문서 48 첫 계산(팀 코일, 웨이퍼 위 1 cm, 300 W)과
+문서 25–47 형상(R 21 cm, L 6 cm)으로도 해서 나란히 적는다.
 """
 from __future__ import annotations
 
@@ -35,9 +36,14 @@ RESID = {0.1: (1.01, 1.15), 0.01: (0.91, 1.03)}
 RESID_PESS = (1.67, 1.80)                    # 그림 10 이 5 mTorr 라면
 
 
+TEAM_COILS = dict(window=0.015, r_in=(0.075, 0.085), r_out=(0.1525, 0.1575), z_w=0.01)   # 문서 25–47 의 코일·창·관측 높이
+TEAM_OP = dict(P_tot=300.0, R_coil_in=0.10, R_coil_out=0.15)
+
+
 def geometries() -> dict:
-    return {"Lee 2013 (R 28.25, L 9.5)": Config(),
-            "문서 25–47 (R 21, L 6)": Config().with_geom(R=0.21, L=0.06).with_num(Nr=60, Nz_plasma=24)}
+    return {"Lee 2013 (Lee 코일, 기판면)": Config(),
+            "문서 48 첫 계산 (팀 코일, 1 cm)": Config().with_geom(**TEAM_COILS).with_op(**TEAM_OP).with_num(Nr=81),
+            "문서 25–47 (R 21, L 6)": Config().with_geom(R=0.21, L=0.06, **TEAM_COILS).with_op(**TEAM_OP).with_num(Nr=60, Nz_plasma=24)}
 
 
 def _shape(J: np.ndarray) -> float:
@@ -81,7 +87,7 @@ def kappa() -> None:
 
 
 def pressure() -> None:
-    """기준점(300 W, k = 1)에서 압력·효율 외란의 영향과 그 아래의 K̂."""
+    """기준점(250 W, k = 1)에서 압력·효율 외란의 영향과 그 아래의 K̂."""
     rows, kr = [], []
     for gname, g in geometries().items():
         for ks in (1.0, 0.1, 0.01):
