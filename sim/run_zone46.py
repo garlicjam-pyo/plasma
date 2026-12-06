@@ -36,7 +36,8 @@ from hybrid.config import Config  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
 from run_review31 import jacobian  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "zone46"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "zone46"
 P0, K0 = 300.0, 1.0
 ROWS = {"평균 유지": 0, "가장자리 유지": 3, "중앙 유지": 2}       # jacobian() 의 행: n̄, ρ, n_c, n_edge
 PLANTS = (1.0, 0.1, 0.01)

@@ -29,7 +29,8 @@ from hybrid.closed_loop import IDEAL, LoopSettings, controller_model, metrics, s
 from hybrid.config import Config  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "lot43"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "lot43"
 PLANTS = (1.0, 0.1, 0.01)
 P0, K0 = 300.0, 1.0
 

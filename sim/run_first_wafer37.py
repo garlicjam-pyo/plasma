@@ -39,7 +39,8 @@ from hybrid.control import control_jacobian  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
 from hybrid.plots_point import BLUE, INK, MUTED, ORANGE  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "first_wafer37"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "first_wafer37"
 T_REF, DT_W, X0, TAU_X = 330.0, 30.0, 0.01, 100.0
 T_END = 300.0
 SET = replace(DOC30, noise=0.0)   # 문서 30 설계값 (식별 없음), 문서 37 결과 재현

@@ -27,10 +27,11 @@
 | `python sim/run_robust44.py sweep / ffonly / step / fixed / plot` | 선형 플랜트로 진단 잡음·주기·지연 강건성, 대기 규칙 비교 (`plots_robust44.py`) | 44 |
 | `python sim/run_review45.py flux / scale / siso / cross / seeds / map200 / plot` | 논리 검토: 이온 선속 잔차, 외란 크기 문턱, 단일 루프 비교, 교차 이득 오차, 시드 200개 통과 지도 | 45 |
 | `python sim/run_zone46.py reach / loop / plot` | 한 영역을 유지하며 다른 영역 바꾸기: 정상상태 범위, 폐루프(플랜트 세 개 × 전력 동기화 유무) | 46, 47 |
+| `PLASMA_FIG_SUB=geom48 python sim/run_<이름>.py …`, `python sim/geom48_tasks.py all` | 기준 챔버를 Lee 2013(R 28.25, L 9.5 cm)으로 바꾼 재계산. 결과는 `figures/hybrid/geom48/`(`figroot.py`) | 48 |
 | `python sim/run_check47.py dt / hold / conv / seeds / tail / tailbox / tailsync / step12 / mapfix` | 발표 전 정정: 계산 간격 민감도, 전력 동기화, 로트 판정 수렴, 잡음별 첫 웨이퍼 실패율(시드 1만 개), 지도 재집계 | 47 |
 
 ## 규칙
 
 - 매개변수는 파일 상단에 모으고 단위를 주석으로 적는다.
-- 결과는 `figures/hybrid/<문서>/`에 저장한다.
+- 결과는 `figures/hybrid/<문서>/`에 저장한다. 환경 변수 `PLASMA_FIG_SUB`를 주면 `figures/hybrid/<값>/<문서>/`에 저장한다(`figroot.py`).
 - 문서에 옮긴 수치는 어느 스크립트·부명령에서 나왔는지 함께 적는다.

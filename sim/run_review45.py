@@ -1,6 +1,7 @@
 """설계·검증 논리 검토용 확인 계산 (docs/45).
 
     python sim/run_review45.py siso      # 평균 밀도만 되먹임하는 단일 루프(선행 연구 방식)를 문서 43 시나리오에 (약 3분)
+    python sim/run_review45.py sisopress # 같은 비교를 압력 시나리오만 (문서 48)
     python sim/run_review45.py cross     # 교차 이득 오차를 넣은 선형 플랜트: 로트와 계단 (약 4분)
     python sim/run_review45.py seeds     # 통과 경계 칸을 시드 200개로 다시 (약 3분)
     python sim/run_review45.py flux      # n̄·ρ 를 지킬 때 이온 선속(n·u_B)과 두 영역 대용값이 얼마나 어긋나나 (직접 풀이, 약 1분)
@@ -33,7 +34,8 @@ from hybrid.coupled import solve_point  # noqa: E402
 from hybrid.inverse import solve_targets  # noqa: E402
 from hybrid.metrics import ring_average  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "review45"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "review45"
 P0, K0 = 300.0, 1.0
 SISO = replace(IDEAL, g_rho=0.0)           # k 채널을 움직이지 않는다: 전력 하나로 평균 밀도만 맞춤
 
@@ -63,12 +65,15 @@ def _siso_job(args):
     return rows
 
 
-def siso() -> None:
-    jobs = [("first", (tp, 80.0, True, 1.0, ks)) for tp in L43.T_PS for ks in L43.PLANTS]
-    jobs += [("first", (tp, to, True, 1.0, 1.0)) for tp in L43.T_PS for to in L43.T_OS if to != 80.0]
-    jobs += [("first", (tp, 80.0, False, 1.0, 1.0)) for tp in L43.T_PS]
-    jobs += [("first", (tp, 80.0, True, ds, 1.0)) for tp in L43.T_PS for ds in (2.0, 3.0)]
-    jobs += [("press", (nm, tp, ks)) for nm in L43.P_SCEN for tp in (30.0, 90.0) for ks in L43.PLANTS]
+def siso(press_only: bool = False) -> None:
+    """press_only: 압력 시나리오만 (문서 48. 첫 웨이퍼 시나리오는 2026-12-06 팀 결정으로 뺐다)."""
+    jobs = [] if press_only else [("first", (tp, 80.0, True, 1.0, ks)) for tp in L43.T_PS for ks in L43.PLANTS]
+    if not press_only:
+        jobs += [("first", (tp, to, True, 1.0, 1.0)) for tp in L43.T_PS for to in L43.T_OS if to != 80.0]
+        jobs += [("first", (tp, 80.0, False, 1.0, 1.0)) for tp in L43.T_PS]
+        jobs += [("first", (tp, 80.0, True, ds, 1.0)) for tp in L43.T_PS for ds in (2.0, 3.0)]
+    jobs += [("press", (nm, tp, ks)) for nm in L43.P_SCEN for tp in (30.0, 90.0) for ks in L43.PLANTS
+             if not (press_only and nm.startswith("첫 웨이퍼"))]
     with ProcessPoolExecutor(2) as ex:
         res = list(ex.map(_siso_job, jobs))
     export.write_csv(OUT / "siso_baseline.csv",
@@ -309,5 +314,7 @@ if __name__ == "__main__":
     for name, fn in (("flux", flux), ("scale", scale), ("siso", siso), ("cross", cross), ("seeds", seeds), ("map200", map200)):
         if cmd in (name, "all"):
             fn()
+    if cmd == "sisopress":                     # 문서 48: 압력 시나리오만
+        siso(press_only=True)
     if cmd in ("plot", "all"):
         plot()

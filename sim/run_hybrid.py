@@ -32,7 +32,8 @@ from hybrid.config import Config  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
 from hybrid.em_field import port_drive  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent)
 
 
 def make_config(a) -> Config:

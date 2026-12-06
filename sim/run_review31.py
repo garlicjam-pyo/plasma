@@ -28,7 +28,8 @@ from hybrid.control import iso_mean_scan  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
 from hybrid.em_field import port_drive  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "review31"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "review31"
 H = 0.03                                                    # 로그 중심 차분 스텝
 
 

@@ -30,7 +30,8 @@ from hybrid.control import iso_mean_scan  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
 from run_kim2020 import BLUE, INK, KO, LINE, meas, row  # noqa: E402  (글꼴·축 설정도 함께 적용된다)
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "calibration33"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "calibration33"
 CONDS = [(50, 1), (50, 50), (150, 1), (150, 50)]
 H = 0.03                                    # 로그 중심 차분 스텝 (docs/30, 31 과 같음)
 BASE_GREY = "#a9a9a9"

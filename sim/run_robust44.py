@@ -39,8 +39,9 @@ from hybrid import export, ktable, lot, surrogate  # noqa: E402
 from hybrid.closed_loop import simulate, sensor_settings  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-LOT43 = ROOT / "figures" / "hybrid" / "lot43"
-OUT = ROOT / "figures" / "hybrid" / "robust44"
+from figroot import fig_root  # noqa: E402
+LOT43 = fig_root(ROOT) / "lot43"
+OUT = fig_root(ROOT) / "robust44"
 P0, K0 = 300.0, 1.0
 SC = lot.Scenario(T_p=30.0, T_o=80.0)
 GAINS = {"낮음": (1.0, 0.57), "중심": (1.0, 1.0), "높음": (1.53, 2.1)}

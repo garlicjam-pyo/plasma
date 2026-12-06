@@ -40,7 +40,8 @@ from hybrid.control import control_jacobian  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "figures" / "hybrid" / "gain38"
+from figroot import fig_root, fig_read  # noqa: E402
+OUT = fig_root(ROOT) / "gain38"
 REF = ROOT / "sim" / "ref_data"
 P_H = (80.0, 100.0, 150.0, 200.0, 300.0)          # H 모드 비교 구간
 Z_PARK = 0.08                                      # 창 아래 3 cm (바닥에서 8 cm)
@@ -219,9 +220,9 @@ def run_ref() -> None:
     rows = []
     # Lee 10 mTorr: 그림 6 고리 평균(측정), 모델 프로필(같은 단면)
     meas = read_csv(REF / "lee2013_fig6_10mTorr_radial.csv")
-    prof = read_csv(ROOT / "figures" / "hybrid" / "lee2013" / "profiles.csv")
-    comp = read_csv(ROOT / "figures" / "hybrid" / "lee2013" / "compare.csv")
-    sweep = read_csv(ROOT / "figures" / "hybrid" / "lee2013" / "sweep.csv")
+    prof = read_csv(fig_read(ROOT, "lee2013", "profiles.csv"))
+    comp = read_csv(fig_read(ROOT, "lee2013", "compare.csv"))
+    sweep = read_csv(fig_read(ROOT, "lee2013", "sweep.csv"))
 
     def lee_meas(C):
         rr = [(float(r["r_mm"]), float(r["n_mean_cm3"])) for r in meas if r["C_pF"] == str(C) and r["r_mm"]]
@@ -262,7 +263,7 @@ def run_ref() -> None:
             rows.append(["Lee 2013", "20 mTorr, 250 W", variant, f"{C0}→{C1} pF", "", "",
                          "", "", round(np.log(em1 / em0), 3), round(np.log(mo1 / mo0), 3)])
     # Kim 50 mTorr · 1 mTorr: 비공진(k = 0) → 공진(측정 회로로 역산한 k)
-    diag = read_csv(ROOT / "figures" / "hybrid" / "calibration33" / "paper_compare.csv")
+    diag = read_csv(fig_read(ROOT, "calibration33", "paper_compare.csv"))
     for P in ("50", "150"):
         for p in ("50", "1"):
             def g(case):

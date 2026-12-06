@@ -24,7 +24,8 @@ from hybrid import physics as ph  # noqa: E402
 from hybrid.config import E_CHARGE, M_ELECTRON  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "figures" / "hybrid" / "kim2020"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(HERE.parent) / "kim2020"
 MEAS = pd.read_csv(HERE / "ref_data" / "kim_chung_2020_fig3_fig8.csv")
 CONDS = [(50, 1), (50, 50), (150, 1), (150, 50)]
 CASES = ("non-resonance", "resonance")
