@@ -52,7 +52,8 @@ from hybrid.coupled import solve_point  # noqa: E402
 from run_kim2020 import BLUE, GREY, INK, LIGHT, LINE  # noqa: E402  (글꼴·축 설정도 함께 적용된다)
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "figures" / "hybrid" / "kim2013"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(HERE.parent) / "kim2013"
 MEAS = HERE / "ref_data" / "kim2013_fig10b_line.csv"
 R1, R2 = 0.025 * 8 / 7, 0.0533 * 16 / 14            # 코일 저항 [Ω]
 GEOMS = {"L 24 cm": (dict(L=0.24, z_w=0.12), 0.12, 60), "받침대 바닥 L 12 cm": (dict(L=0.12, z_w=0.0), 0.0, 30)}

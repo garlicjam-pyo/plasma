@@ -26,7 +26,8 @@ from hybrid.config import Config  # noqa: E402
 from hybrid.inverse import solve_targets  # noqa: E402
 from hybrid.plots_point import BLUE, INK, MUTED, ORANGE  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent)
 GREEN, RED = "#2f8f6b", "#c0392b"
 REC = replace(DOC30, noise=0.0)                                       # 문서 30 권장 설계 (설계 성질을 보려고 잡음 0)
 FAST = replace(REC, T_k=1.0, alpha_n=1.0, alpha_rho=1.0, g_n=1.0, g_rho=1.0)

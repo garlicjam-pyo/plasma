@@ -40,7 +40,8 @@ from run_kim2020 import BLUE, GREY, INK, LIGHT, LINE  # noqa: E402  (글꼴·축
 
 STYLE = {"유체 κ": (BLUE, "-"), "완화 길이 κ": (LIGHT, "--"), "기판 바닥, 유체 κ": (GREY, "-"), "기판 바닥, 완화 길이 κ": (GREY, ":")}
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "figures" / "hybrid" / "lee2013"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(HERE.parent) / "lee2013"
 M6 = pd.read_csv(HERE / "ref_data" / "lee2013_fig6_10mTorr_radial.csv")
 M7 = pd.read_csv(HERE / "ref_data" / "lee2013_fig7_20mTorr.csv")
 SUB = (dict(L=0.095, z_w=0.0), 0.0)               # 기판을 바닥 벽으로: (형상, 단면 높이 [m])

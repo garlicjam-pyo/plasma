@@ -6,7 +6,7 @@
 최소제곱으로 맞춘다. 맞추지 않은 표본으로 오차를 따로 재서 보고하고, 대표 로트 하나는 직접 풀이로 다시 돌려 대조한다.
 
 범위 (제어기가 실제로 움직이는 폭보다 넓게)
-    ln(P/300 W) ±0.25, ln k ±0.35, T_wall 295–335 K, x_imp 0–2.5 %, p 7–13 mTorr
+    ln(P/250 W) ±0.25, ln k ±0.35, T_wall 295–335 K, x_imp 0–2.5 %, p 7–13 mTorr
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-CENTER = np.array([np.log(300.0), 0.0, 315.0, 0.0125, 10.0])
+CENTER = np.array([np.log(250.0), 0.0, 315.0, 0.0125, 10.0])   # 기준 250 W (문서 25–47 은 300)
 HALF = np.array([0.25, 0.35, 20.0, 0.0125, 3.0])
 NAMES = ("ln P", "ln k", "T_wall", "x_imp", "p")
 DEG = 4

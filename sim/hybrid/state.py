@@ -106,6 +106,11 @@ class PlasmaState2D:
         return self._at(self.Te, z)
 
     def wafer_profile(self, cfg: Config) -> np.ndarray:
+        """관측 높이 z_w 의 밀도. z_w 가 바닥 셀 중심보다 아래면(기판면, 문서 48) 2D 수송의 Bohm 경계와 같은 벽 밀도
+        n_w = n / (1 + u_B d / (2 μ_i T_e)) 를 쓴다 (d = 셀 중심–벽 거리의 두 배). 1D 모드의 z = 0 값과 같은 뜻이다."""
+        if cfg.geom.z_w < self.z[0]:
+            uB = ph.bohm_speed(self.Te[0])
+            return self.n[0] / (1.0 + uB * 2 * self.z[0] / (2 * ph.ion_mobility(cfg) * self.Te[0]))
         return self.ne_rz(np.array([cfg.geom.z_w]), cfg)[0]
 
     def midplane(self, cfg: Config) -> np.ndarray:

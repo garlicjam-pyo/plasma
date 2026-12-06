@@ -30,7 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hybrid import export  # noqa: E402
 from hybrid.closed_loop import LoopSettings, metrics, simulate  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "ident39"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "ident39"
 KH = np.array([[0.9700, -0.1745], [-0.0952, -0.5761]])     # 기준점 모델 이득 (figures/hybrid/jacobian_P300_k1_phi0.csv)
 P0, K0, N0, RHO0 = 300.0, 1.0, 5.2216e16, 1.2682           # 기준점 (10 mTorr, 300 W, k = 1)
 STEP, T_STEP = -0.12, 15.0

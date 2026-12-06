@@ -27,7 +27,8 @@ from hybrid.config import Config  # noqa: E402
 from hybrid.control import control_jacobian  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "arch42"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "arch42"
 T_REF, DT_W, X0, TAU_T, TAU_X = 330.0, 30.0, 0.01, 1200.0, 100.0
 STATES = {"기준": {}, "압력 +10 %": dict(p_mtorr=11.0), "압력 −10 %": dict(p_mtorr=9.0),
           "첫 웨이퍼 시작 (벽 300 K, 불순물 1 %)": dict(T_wall=300.0, x_imp=0.01)}

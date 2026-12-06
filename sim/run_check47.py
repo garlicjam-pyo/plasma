@@ -29,8 +29,9 @@ import run_zone46 as Z46  # noqa: E402
 from hybrid import export, lot  # noqa: E402
 from hybrid.closed_loop import IDEAL, sensor_settings  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "check47"
-P0, K0 = 300.0, 1.0
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "check47"
+P0, K0 = 250.0, 1.0                     # 기준점 (Lee 2013 운전점, 문서 48. 문서 25–47 은 300 W)
 
 
 def dt() -> None:
@@ -57,17 +58,22 @@ HOLD_CASES = {
 }
 
 
+def _hold_job(args):
+    h, ks, name = args
+    t, dz, run, t_step = Z46.loop_run(h, ks, replace(IDEAL, **HOLD_CASES[name]))
+    q = Z46.loop_summary(h, t, dz, t_step)
+    row = [h, ks, name, round(run.ident.get("lam_hat", np.nan), 3), round(q["held_move"], 3),
+           *np.round(q["after_step"], 3), round(q["held_press"], 3), round(q["t90"], 2)]
+    print(row, flush=True)
+    return row
+
+
 def hold(names, holds=("중앙 유지",), plants=(1.0,)) -> None:
     """중앙 유지, 플랜트 κ × 1 (가장 어긋나는 경우)에서 전력 동기화와 정합기 시정수 불일치."""
-    rows = []
-    for h in holds:
-        for ks in plants:
-            for name in names:
-                t, dz, run, t_step = Z46.loop_run(h, ks, replace(IDEAL, **HOLD_CASES[name]))
-                q = Z46.loop_summary(h, t, dz, t_step)
-                rows.append([h, ks, name, round(run.ident.get("lam_hat", np.nan), 3), round(q["held_move"], 3),
-                             *np.round(q["after_step"], 3), round(q["held_press"], 3), round(q["t90"], 2)])
-                print(rows[-1], flush=True)
+    from concurrent.futures import ProcessPoolExecutor
+    jobs = [(h, ks, name) for h in holds for ks in plants for name in names]
+    with ProcessPoolExecutor(3) as ex:                     # 경우마다 따로 (결과는 순차 계산과 같다)
+        rows = list(ex.map(_hold_job, jobs))
     export.write_csv(OUT / "hold_sync.csv", ["유지할 양", "플랜트 κ", "시간 처리", "λ̂", "이동 중 유지 대상의 최대 이동 [%]",
                                                    "계단 뒤 중앙 [%]", "계단 뒤 가장자리 [%]", "계단 뒤 평균 [%]", "계단 뒤 밀도비 [%]",
                                                    "압력 계단 때 유지 대상의 최대 이동 [%]", "옮기는 쪽 90 % 도달 [s]"], rows)

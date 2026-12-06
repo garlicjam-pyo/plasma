@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-P_GRID = (150.0, 212.0, 300.0, 424.0, 600.0)
+P_GRID = (125.0, 177.0, 250.0, 354.0, 500.0)   # 기준 250 W 둘레 √2 간격 (문서 25–47 은 150–600 W, 300 W 중심)
 K_GRID = (0.4, 0.5, 0.63, 0.8, 1.0, 1.26, 1.6, 2.0, 2.5)
 HEAD = ["P_tot [W]", "k", "n̄ [m⁻³]", "ρ", "K_nP", "K_nk", "K_ρP", "K_ρk"]
 
@@ -51,7 +51,7 @@ class KTable:
     def y(self, P: float, k: float) -> np.ndarray:
         return np.exp(self._interp(self.lny, P, k))
 
-    def inverse(self, n_target: float, rho_target: float, guess=(300.0, 1.0), iters: int = 20) -> tuple:
+    def inverse(self, n_target: float, rho_target: float, guess=(250.0, 1.0), iters: int = 20) -> tuple:
         """표에서 (n̄*, ρ*)를 내는 (P, k). 뉴턴 반복, 이득은 표의 K̂."""
         u = np.log(np.asarray(guess, float))
         r = np.log([n_target, rho_target])

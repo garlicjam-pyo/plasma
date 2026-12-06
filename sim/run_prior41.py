@@ -34,7 +34,8 @@ from hybrid import export  # noqa: E402
 from hybrid.closed_loop import CTRL_KAPPA, LoopSettings, controller_model, metrics, simulate  # noqa: E402
 from hybrid.config import Config  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "prior41"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "prior41"
 STEP, T_STEP = -0.12, 15.0
 PLANTS = (1.0, 0.3, 0.1, 0.03, 0.01)
 PRIORS = {"κ × 1 (이전)": 1.0, f"κ × {CTRL_KAPPA:g} (지금)": CTRL_KAPPA}

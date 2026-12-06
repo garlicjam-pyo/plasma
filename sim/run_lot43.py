@@ -29,9 +29,10 @@ from hybrid.closed_loop import IDEAL, LoopSettings, controller_model, metrics, s
 from hybrid.config import Config  # noqa: E402
 from hybrid.coupled import solve_point  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent / "figures" / "hybrid" / "lot43"
+from figroot import fig_root  # noqa: E402
+OUT = fig_root(Path(__file__).resolve().parent.parent) / "lot43"
 PLANTS = (1.0, 0.1, 0.01)
-P0, K0 = 300.0, 1.0
+P0, K0 = 250.0, 1.0                     # 기준점 (Lee 2013 운전점, 문서 48. 문서 25–47 은 300 W)
 
 
 def _sur_path(ks: float) -> Path:
@@ -235,10 +236,11 @@ def validate(T_p: float = 30.0, ks: float = 1.0, mode: str = "전체 (FF + 식�
 # ---------------------------------------------------------------- 5단계: 압력 외란
 P_SCEN = {
     # 이름: (Scenario 덮어쓰기, 압력 효과 배율)
-    "압력 계단 ±10 %": (dict(p_step=0.10, dist_scale=0.0), 1.0),
-    "압력 계단 ±10 %, 효과 ×2.5": (dict(p_step=0.10, dist_scale=0.0), 2.5),
-    "압력 드리프트 ±5 %": (dict(p_drift=0.05, dist_scale=0.0), 1.0),
-    "압력 드리프트 ±5 %, 효과 ×2.5": (dict(p_drift=0.05, dist_scale=0.0), 2.5),
+    # 문서 48부터 T_amb 330 K: 첫 웨이퍼가 없으면 벽은 길든 온도에 있다 (문서 43–47 은 300 K 로 둬서 기체가 270 K 였다)
+    "압력 계단 ±10 %": (dict(p_step=0.10, dist_scale=0.0, T_amb=330.0), 1.0),
+    "압력 계단 ±10 %, 효과 ×2.5": (dict(p_step=0.10, dist_scale=0.0, T_amb=330.0), 2.5),
+    "압력 드리프트 ±5 %": (dict(p_drift=0.05, dist_scale=0.0, T_amb=330.0), 1.0),
+    "압력 드리프트 ±5 %, 효과 ×2.5": (dict(p_drift=0.05, dist_scale=0.0, T_amb=330.0), 2.5),
     "첫 웨이퍼 + 계단 ±10 % + 드리프트 ±5 %": (dict(p_step=0.10, p_drift=0.05), 1.0),
 }
 P_MODES = ("레시피 고정", "되먹임", "전체 (FF + 식별 + 되먹임)")

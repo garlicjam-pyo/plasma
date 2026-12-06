@@ -151,7 +151,7 @@ def _evaluate(plant, P, k, phi, extra: dict, guess):
 def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings = LoopSettings(),
              eta=None, phi_events: list = (), update_on_phi: bool = True, lin_cfg: Config | None = None,
              dist=None, ff=None, r0=None, K_hat: np.ndarray | None = None, start: tuple | None = None,
-             K_table=None, lam_hat0: float = 1.0) -> Run:
+             K_table=None, lam_hat0: float = 1.0, sensor=None) -> Run:
     """폐루프를 T_end 초까지 돌린다.
 
     plant  : 실제로 쓰는 설정 (모델 오차는 여기서 kappa_scale 등을 바꿔 준다)
@@ -164,6 +164,7 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
     ff     : 시각 → (Δln P, Δln k) 피드포워드. 되먹임 상태(P, k_set)에 곱해서 내보낸다. 적분기는 남은 오차만 본다
     r0     : (n̄, ρ) 목표. None 이면 시작할 때의 측정값을 목표로 쓴다
     plant  : Config 대신 함수 (P, k, φ, **dist) → (n̄, ρ) 를 줄 수 있다 (선형 플랜트로 잡음 몬테카를로, docs/39)
+    sensor : 함수 (참값 ln(n̄, ρ), P, k, dist) → 제어기가 보는 ln(n̄, ρ). 진단 높이와 목표 높이가 다를 때 (hybrid/sensor.py, 문서 48)
     K_hat  : 제어기가 쓰는 (ln P, ln k) 이득 2×2. 주면 model 로 야코비안을 구하지 않는다(신뢰 영역 재선형화도 안 함)
     start  : 함수 플랜트일 때 시작 (P_tot, k, φ). Config 플랜트에서도 주면 그 입력에서 시작한다(로트의 다음 웨이퍼)
     K_table: 운전점별 K̂ 표 (ktable.KTable). 주면 실행 중에 모델을 풀지 않고, 시작점과 신뢰 영역을 벗어난 점에서 표를 읽는다 (docs/43)
@@ -193,6 +194,8 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
     sol = _evaluate(plant, P * np.exp(f0[0]), k_act, phi, d0, None)
     run, window = Run(), []
     y0 = np.log([sol.metrics.n_bar, sol.metrics.rho])
+    if sensor:
+        y0 = sensor(y0, P, k_act, d0)
     r = np.log(r0) if r0 is not None else y0.copy()
     m = y0.copy(); e_prev = np.zeros(2)
     tgt = sorted(targets); phe = sorted(phi_events, key=lambda x: x[0])
@@ -239,9 +242,10 @@ def simulate(plant, model: Config, targets: list, T_end: float, s: LoopSettings 
             k_act += (k_tgt - k_act) * a_m
             lagP *= a_s
         P_out, f_prev = P * np.exp(f[0] + lagP), f
-        sol = _evaluate(plant, P_out * (eta(t) if eta else 1.0), k_act, phi, dist(t) if dist else {}, sol.state)
+        d_now = dist(t) if dist else {}
+        sol = _evaluate(plant, P_out * (eta(t) if eta else 1.0), k_act, phi, d_now, sol.state)
         y = np.log([sol.metrics.n_bar, sol.metrics.rho])
-        window.append(y)
+        window.append(sensor(y, P_out, k_act, d_now) if sensor else y)   # 센서: 측정 높이가 다르면 추정한 목표 높이 값
         for key, v in (("t", t), ("n_bar", sol.metrics.n_bar), ("rho", sol.metrics.rho), ("P", P_out), ("k", k_act),
                        ("r_n", np.exp(r[0])), ("r_rho", np.exp(r[1]))):
             getattr(run, key).append(v)
